@@ -118,7 +118,6 @@ class PuzzlesPageController(
   /** Look up the selected game with the reader's token. Personalised results must never be cached. */
   def puzzleGame(slug: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      // The page gates crossword lookups on v3. The AJAX host does not receive the page's opt-in cookie.
       val crosswordType =
         if (slug.startsWith("crossword-")) PuzzlesArchiveBuilder.apiType("crossword", slug.stripPrefix("crossword-"))
         else None
@@ -133,6 +132,7 @@ class PuzzlesPageController(
           puzzlesGameApi
             .get(puzzleType, parsedDate, request.headers.get(AUTHORIZATION))
             .map {
+              // The crossword page already has the grid, so it can use the game's status without a gameUrl.
               case Some(game) if crosswordType.isDefined || game.gameUrl.exists(_.trim.nonEmpty) =>
                 Ok(Json.toJson(game))
               case _ => NotFound
