@@ -118,11 +118,10 @@ class PuzzlesPageController(
   /** Look up the selected game with the reader's token. Personalised results must never be cached. */
   def puzzleGame(slug: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      val crosswordType = slug.stripPrefix("crossword-") match {
-        case series if slug.startsWith("crossword-") && ab.PuzzlesHubV3Experiment.isEnabled =>
-          PuzzlesArchiveBuilder.apiType("crossword", series)
-        case _ => None
-      }
+      // The page gates crossword lookups on v3. The AJAX host does not receive the page's opt-in cookie.
+      val crosswordType =
+        if (slug.startsWith("crossword-")) PuzzlesArchiveBuilder.apiType("crossword", slug.stripPrefix("crossword-"))
+        else None
       val selection = for {
         puzzleType <- crosswordType.orElse(PuzzlesPageController.PuzzleTypesBySlug.get(slug))
         parsedDate <- Try(LocalDate.parse(date)).toOption

@@ -1363,7 +1363,7 @@ import scala.concurrent.{ExecutionContext, Future}
     verify(api).get(eqTo("WORDWHEEL"), eqTo(date), eqTo(Some("Bearer reader-token")))(any[ExecutionContext])
   }
 
-  it should "return crossword completion without a game URL only in v3" in {
+  it should "return crossword completion without a game URL or experiment cookie" in {
     val api = mock[PuzzlesGameApi]
     val date = LocalDate.of(2026, 9, 26)
     val item = PuzzlesApiItem(
@@ -1380,13 +1380,10 @@ import scala.concurrent.{ExecutionContext, Future}
       .thenReturn(Future.successful(Some(item)))
     val lookup = controller(successfulProvider, mock[DotcomRenderingService], gameApi = api)
       .puzzleGame("crossword-quick", date.toString)
-    def reader(group: String) =
-      request(s"/puzzles-and-games/game/crossword-quick/$date.json", participations = s"puzzles-new-hub-v3:$group")
-        .withHeaders(Headers("Authorization" -> token.get))
-
-    status(lookup(reader("control"))) shouldBe NOT_FOUND
-    verifyNoInteractions(api)
-    val result = lookup(reader("variant"))
+    val result = lookup(
+      request(s"/puzzles-and-games/game/crossword-quick/$date.json")
+        .withHeaders(Headers("Authorization" -> token.get)),
+    )
     status(result) shouldBe OK
     (contentAsJson(result) \ "gameStatus").as[String] shouldBe "completed"
     header("Cache-Control", result) shouldBe Some("private, no-store, no-cache")
