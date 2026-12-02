@@ -30,6 +30,25 @@ object PuzzlesArchiveBuilder {
     ("on-the-ball", "all") -> "ONTHEBALL",
   )
 
+  private val archiveStartDates: Map[String, String] = Map(
+    "CROSSWORD_CRYPTIC" -> "1999-06-24",
+    "CROSSWORD_MINI" -> "2025-12-17",
+    "CROSSWORD_MAXI" -> "2026-01-01",
+    "CROSSWORD_PRIZE" -> "1999-06-26",
+    "CROSSWORD_QUICK" -> "1999-06-24",
+    "CROSSWORD_QUICKCRYPTIC" -> "2024-04-06",
+    "CROSSWORD_QUIPTIC" -> "1999-11-23",
+    "CROSSWORD_SUNDAYQUICK" -> "2025-04-27",
+    "CROSSWORD_WEEKEND" -> "2017-03-07",
+    "SUDOKU_EASY" -> "2025-05-07",
+    "SUDOKU_MEDIUM" -> "2025-05-07",
+    "SUDOKU_HARD" -> "2025-05-07",
+    "SUDOKU_KILLER" -> "2025-05-07",
+    "WORDWHEEL" -> "2025-05-07",
+    "ONTHEBALL" -> "2025-10-01",
+    "FILMREVEAL" -> "2025-10-07",
+  )
+
   def apiType(puzzleType: String, set: String): Option[String] = apiTypes.get((puzzleType, set))
 
   case class Selection(
@@ -48,11 +67,23 @@ object PuzzlesArchiveBuilder {
     if (container.id == "crosswords") container.content.archiveChoices.getOrElse(Nil)
     else items(container)
 
-  private def toPuzzle(category: String, item: PuzzleItem): Option[(PuzzlesArchivePuzzle, String)] =
+  private def toPuzzle(
+      category: String,
+      item: PuzzleItem,
+      includeStartDates: Boolean = false,
+  ): Option[(PuzzlesArchivePuzzle, String)] =
     apiTypes.get((item.`type`, item.set)).map { apiType =>
       val segment = item.slug.flatMap(_.split('/').lastOption).getOrElse(item.set)
       val path = s"/puzzles-and-games/$category/$segment/archive"
-      PuzzlesArchivePuzzle(item.id, item.title, apiType, item.slug, item.set, path) -> apiType
+      PuzzlesArchivePuzzle(
+        item.id,
+        item.title,
+        apiType,
+        item.slug,
+        item.set,
+        path,
+        if (includeStartDates) archiveStartDates.get(apiType) else None,
+      ) -> apiType
     }
 
   private val archiveCategories = Seq("crosswords", "word-games", "logic-puzzles", "trivia-and-quizzes")
@@ -96,9 +127,14 @@ object PuzzlesArchiveBuilder {
       .flatMap(toPuzzle(category, _))
       .collectFirst { case (puzzle, _) if puzzle.set == set => puzzle.path }
 
-  def select(layout: PuzzlesLayout, category: String, selected: Option[String]): Option[Selection] = {
+  def select(
+      layout: PuzzlesLayout,
+      category: String,
+      selected: Option[String],
+      includeStartDates: Boolean = false,
+  ): Option[Selection] = {
     val container = layout.containers.find(_.id == category)
-    val candidates = container.toSeq.flatMap(archiveItems).flatMap(toPuzzle(category, _))
+    val candidates = container.toSeq.flatMap(archiveItems).flatMap(toPuzzle(category, _, includeStartDates))
     val chosen = selected
       .flatMap(value => candidates.find { case (puzzle, _) => matches(puzzle, value) })
       .orElse(candidates.headOption)

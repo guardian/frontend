@@ -63,6 +63,43 @@ import play.api.libs.json.Json
     selection.apiType should be("SUDOKU_EASY")
   }
 
+  Seq(
+    ("crossword", "cryptic", "1999-06-24"),
+    ("crossword", "mini", "2025-12-17"),
+    ("crossword", "maxi", "2026-01-01"),
+    ("crossword", "prize", "1999-06-26"),
+    ("crossword", "quick", "1999-06-24"),
+    ("crossword", "quick-cryptic", "2024-04-06"),
+    ("crossword", "quiptic", "1999-11-23"),
+    ("crossword", "sunday-quick", "2025-04-27"),
+    ("crossword", "weekend", "2017-03-07"),
+    ("sudoku", "easy", "2025-05-07"),
+    ("sudoku", "medium", "2025-05-07"),
+    ("sudoku", "hard", "2025-05-07"),
+    ("sudoku", "killer", "2025-05-07"),
+    ("word-wheel", "all", "2025-05-07"),
+    ("on-the-ball", "all", "2025-10-01"),
+    ("film-reveal", "all", "2025-10-07"),
+  ).foreach { case (puzzleType, set, startDate) =>
+    it should s"expose the first publication date for $puzzleType/$set" in {
+      val item = PuzzleItem("archive", "Archive", puzzleType, set, "archive")
+      val dateLayout = PuzzlesLayout(
+        Seq(
+          PuzzleContainer(
+            "crosswords",
+            "Crosswords",
+            content = PuzzleContent(Nil, Nil, archiveChoices = Some(Seq(item))),
+          ),
+        ),
+      )
+      val selection = PuzzlesArchiveBuilder.select(dateLayout, "crosswords", None, includeStartDates = true).get
+      selection.puzzle.startDate should be(Some(startDate))
+      val json = Json.toJson(PuzzlesArchiveBuilder.build(selection, 2026, 11, Nil, false, Nil))
+      (json \ "selectedPuzzle" \ "startDate").as[String] should be(startDate)
+      (json \ "puzzles" \ 0 \ "startDate").as[String] should be(startDate)
+    }
+  }
+
   it should "find the archive path of a crossword type, and none for a type without an archive page" in {
     PuzzlesArchiveBuilder.archivePathFor(layout, "crosswords", "mini") should be(
       Some("/puzzles-and-games/crosswords/mini/archive"),
