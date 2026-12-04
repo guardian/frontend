@@ -72,10 +72,10 @@ case class DotcomPuzzlePageRenderingDataModel(
       * gap this field closes, coordinated with that DCR-side change.
       */
     isAdFreeUser: Boolean,
-    /** Base URL of the contributions service, used by DCR for the header and banner reader revenue asks. Same value
-      * the Puzzles Hub contract (`DotcomPuzzlesPageRenderingDataModel.contributionsServiceUrl`) and the crossword
-      * article contract already send. Without it DCR's `PuzzlePageLayout` has no base URL and the asks request
-      * `/header` and `/banner` relative to theguardian.com, which fail.
+    /** Base URL of the contributions service, used by DCR for the header and banner reader revenue asks. Same value the
+      * Puzzles Hub contract (`DotcomPuzzlesPageRenderingDataModel.contributionsServiceUrl`) and the crossword article
+      * contract already send. Without it DCR's `PuzzlePageLayout` has no base URL and the asks request `/header` and
+      * `/banner` relative to theguardian.com, which fail.
       */
     contributionsServiceUrl: String,
     commercialProperties: Map[String, EditionCommercialProperties] = Map.empty,
