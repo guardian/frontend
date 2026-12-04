@@ -8,11 +8,3 @@ GET         /_healthcheck                           controllers.HealthCheck.heal
 ########################################################################################################################
 GET         /user/id/:id                            controllers.PublicProfileController.renderProfileFromId(id: String, activityType = "discussions")
 GET         /user/id/:id/:activityType              controllers.PublicProfileController.renderProfileFromId(id: String, activityType: String)
-
-########################################################################################################################
-# Old routes
-########################################################################################################################
-# Redirected to Manage
-GET         /privacy/edit                           controllers.editprofile.EditProfileController.redirectToManageEmailPrefs
-GET         /email-prefs                            controllers.editprofile.EditProfileController.redirectToManageEmailPrefs
-GET         /public/edit                            controllers.editprofile.EditProfileController.redirectToManagePublicSettings
