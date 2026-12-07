@@ -69,16 +69,17 @@ import scala.concurrent.{Await, Future}
 
     when(mockRequest.withRequestTimeout(any())).thenReturn(mockRequest)
     when(mockRequest.addHttpHeaders("Content-Type" -> "application/json")).thenReturn(mockRequest)
+    when(mockRequest.addHttpHeaders("Authorization" -> "Bearer none")).thenReturn(mockRequest)
 
     when(mockRequest.post(anyString())(any())).thenReturn(Future.successful(mockResponse))
     when(mockRequest.post(any(): Source[?, ?])(any())).thenReturn(Future.successful(mockResponse))
     when(mockRequest.get()).thenReturn(Future.successful(mockResponse))
 
     when(wsClient.url("http://localhost:3030/Front")).thenReturn(mockRequest)
-    when(wsClient.url("https://localhost/deeplyread?country=gb&api-key=none")).thenReturn(mockRequest)
-    when(wsClient.url("https://localhost/deeplyread?country=us&api-key=none")).thenReturn(mockRequest)
-    when(wsClient.url("https://localhost/deeplyread?country=au&api-key=none")).thenReturn(mockRequest)
-    when(wsClient.url("https://localhost/deeplyread?country=international&api-key=none")).thenReturn(mockRequest)
+    when(wsClient.url("https://localhost/deeplyread?country=gb")).thenReturn(mockRequest)
+    when(wsClient.url("https://localhost/deeplyread?country=us")).thenReturn(mockRequest)
+    when(wsClient.url("https://localhost/deeplyread?country=au")).thenReturn(mockRequest)
+    when(wsClient.url("https://localhost/deeplyread?country=international")).thenReturn(mockRequest)
 
     wsClient
   }
