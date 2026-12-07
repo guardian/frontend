@@ -1,15 +1,18 @@
 package ab
 
-import common.{Edition, PuzzlesHubAccess}
 import conf.Configuration
 import play.api.mvc.RequestHeader
 
-/** Maxi's rollout is independent of V3 premium access. */
+/** The Maxi crossword rollout is independent of every other test. It requires explicit variant participation outside
+  * local development.
+  */
 object MaxiCrosswordExperiment {
   val TestName = "puzzles-crosswords-maxi"
   val VariantGroup = "variant"
 
   def isEnabled(implicit request: RequestHeader): Boolean =
-    Configuration.environment.isDev || (PuzzlesHubAccess.Editions.contains(Edition(request)) &&
-      ABTests.isUserInTestGroup(TestName, VariantGroup))
+    isEnabled(Configuration.environment.isDev)
+
+  private[ab] def isEnabled(isDevelopment: Boolean)(implicit request: RequestHeader): Boolean =
+    isDevelopment || ABTests.isUserInTestGroup(TestName, VariantGroup)
 }

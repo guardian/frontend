@@ -242,10 +242,6 @@ object NavLinks {
       NavLink("Logic puzzles", "/puzzles-and-games/logic-puzzles/archive"),
     ),
   )
-  val legacyWordiply = NavLink(
-    "Wordiply",
-    "https://www.wordiply.com",
-  )
   val corrections = NavLink("Corrections", "/theguardian/series/corrections-and-clarifications")
   val video = NavLink("Video", "/video")
   val podcasts = NavLink("Podcasts", "/podcasts")
@@ -268,6 +264,7 @@ object NavLinks {
   val guardianLiveINT =
     NavLink("Live events", "https://www.theguardian.com/guardian-live-events?INTCMP=live_int_header_dropdown")
   val guardianLicensing = NavLink("Guardian Licensing", s"https://licensing.theguardian.com/")
+  val guardianAdvertiseUS = NavLink("Advertise with us", s"https://usadvertising.theguardian.com/")
   val aboutUs = NavLink("About Us", "/about")
   val tips = NavLink("Tips", "https://www.theguardian.com/tips")
 
@@ -721,6 +718,7 @@ object NavLinks {
   val usBrandExtensions = List(
     digitalNewspaperArchive,
     guardianLicensing,
+    guardianAdvertiseUS,
     guardianLiveUS,
     aboutUs,
   )
