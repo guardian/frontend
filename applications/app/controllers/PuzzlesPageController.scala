@@ -1,7 +1,7 @@
 package controllers
 
 import ab.{MaxiCrosswordExperiment, PuzzlesHubV3Experiment}
-import common.{ImplicitControllerExecutionContext, PuzzlesHubAccess}
+import common.ImplicitControllerExecutionContext
 import implicits.{HtmlFormat, JsonFormat}
 import implicits.Requests.RichRequestHeader
 import model.dotcomrendering.{
