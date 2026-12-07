@@ -25,6 +25,12 @@ class SubnavAgent(appIdentity: ApplicationIdentity) extends GuLogging {
   private val publicationStatus: PublicationStatus = if (appIdentity.name == "preview") Draft else Live
   private val editorUrl = """https?://[^/]+/v2/subnavs/([^/?#]+)/?(?:[?#].*)?""".r
 
+  // Content IDs for which custom subnav should never be shown, regardless of config.
+  private val subnavDisabledContentIds: Set[String] = Set(
+    "film/ng-interactive/2026/dec/06/naza-the-official-documentary",
+    "film/ng-interactive/2026/dec/07/naza-the-official-documentary",
+  )
+
   def isLoaded(): Boolean = subnavConfigBox.get().isDefined
 
   def getSubnavConfig(): Option[CustomSubnavConfig] = subnavConfigBox.get()
@@ -52,22 +58,26 @@ class SubnavAgent(appIdentity: ApplicationIdentity) extends GuLogging {
   }
 
   def getSubnavForContent(content: Content, status: PublicationStatus = publicationStatus): Option[CustomSubnav] = {
-    getSubnavConfig().flatMap { config =>
-      def subnavMatchesSpecificArticle(subnav: CustomSubnav): Boolean =
-        subnav.pages.exists(_.exists(p => p.path == content.metadata.id && p.`type` == Article))
-      def subnavMatchesTag(subnav: CustomSubnav, tagId: String): Boolean =
-        subnav.pages.exists(_.exists(p => p.`type` == HasTag && p.path == tagId))
+    if (subnavDisabledContentIds.contains(content.metadata.id)) {
+      None
+    } else {
+      getSubnavConfig().flatMap { config =>
+        def subnavMatchesSpecificArticle(subnav: CustomSubnav): Boolean =
+          subnav.pages.exists(_.exists(p => p.path == content.metadata.id && p.`type` == Article))
+        def subnavMatchesTag(subnav: CustomSubnav, tagId: String): Boolean =
+          subnav.pages.exists(_.exists(p => p.`type` == HasTag && p.path == tagId))
 
-      val draft = if (status == Draft) config.draft else Nil
-      val all = config.live ++ draft
+        val draft = if (status == Draft) config.draft else Nil
+        val all = config.live ++ draft
 
-      // Subnav config is stored oldest to newest, so we use .findLast to make sure we return the freshest match possible
-      all
-        .findLast(subnavMatchesSpecificArticle)
-        .orElse {
-          // Match against the content's tags in priority order (first to last)
-          content.tags.tags.view.flatMap(tag => all.findLast(subnavMatchesTag(_, tag.id))).headOption
-        }
+        // Subnav config is stored oldest to newest, so we use .findLast to make sure we return the freshest match possible
+        all
+          .findLast(subnavMatchesSpecificArticle)
+          .orElse {
+            // Match against the content's tags in priority order (first to last)
+            content.tags.tags.view.flatMap(tag => all.findLast(subnavMatchesTag(_, tag.id))).headOption
+          }
+      }
     }
   }
 
