@@ -29,6 +29,7 @@ class SubnavAgent(appIdentity: ApplicationIdentity) extends GuLogging {
   private val subnavDisabledContentIds: Set[String] = Set(
     "film/ng-interactive/2026/dec/06/naza-the-official-documentary",
     "film/ng-interactive/2026/dec/07/naza-the-official-documentary",
+    "science/grrlscientist/2012/aug/07/3",
   )
 
   def isLoaded(): Boolean = subnavConfigBox.get().isDefined
