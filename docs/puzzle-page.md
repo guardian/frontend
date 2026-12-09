@@ -295,6 +295,7 @@ This repo POSTs the following to DCR's `/PuzzlePage` endpoint:
 | `editionId`            | string  | The edition (e.g. `UK`, `US`, `AU`) resolved from the request.                                                                                                                                  |
 | `instance`             | object  | Per-instance data - see below.                                                                                                                                                                  |
 | `isAdFreeUser`         | boolean | Whether the reader has an ad-free subscription. This suppresses ads, not sponsorship.                                                                                                           |
+| `contributionsServiceUrl` | string | Base URL of the contributions service (`Configuration.contributionsService.url`), used by DCR for the header and banner reader revenue asks. Same field the Puzzles Hub and crossword contracts send. |
 | `commercialProperties` | object  | Resolved sponsorship by edition ID, using the existing article branding shape. Empty when there is no explicit game sponsorship; DCR also accepts an omitted field for backwards compatibility. |
 
 `instance` fields (`PuzzlePageInstance`):

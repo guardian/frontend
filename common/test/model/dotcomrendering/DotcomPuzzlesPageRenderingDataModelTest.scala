@@ -114,6 +114,7 @@ import staticpages.StaticPages
       FakeRequest("GET", gamePath),
     )
     game.canonicalUrl should be(s"$host$gamePath")
+    game.contributionsServiceUrl should be(Configuration.contributionsService.url)
   }
 
   it should "send hub sponsorship as commercial properties for sponsored editions only" in {
