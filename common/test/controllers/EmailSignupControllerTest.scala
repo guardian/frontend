@@ -63,6 +63,23 @@ class EmailSignupControllerTest
 
   "EmailSignupController.submit" when {
 
+    "registration-platform is bound from the request" should {
+      "accept the newsletter banner value and remain optional when absent" in new Fixture {
+        val baseFormData = Map(
+          "email" -> "test@example.com",
+          "listName" -> "test-newsletter",
+        )
+
+        val present = controller.emailForm.bind(baseFormData + ("registration-platform" -> "newsletterbanner"))
+        present.errors shouldBe empty
+        present.value.map(_.registrationPlatform) shouldBe Some(Some("newsletterbanner"))
+
+        val absent = controller.emailForm.bind(baseFormData)
+        absent.errors shouldBe empty
+        absent.value.map(_.registrationPlatform) shouldBe Some(None)
+      }
+    }
+
     "country (bot honey pot field) is populated with a non-empty string" should {
       "return a success response without calling the Identity API" in new Fixture {
         val request = formRequest()(

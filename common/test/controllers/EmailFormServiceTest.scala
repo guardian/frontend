@@ -81,6 +81,32 @@ class EmailFormServiceTest
 
   "EmailFormService.submit" when {
 
+    "forwarding registration platform" should {
+
+      "include the newsletter banner platform" in new Fixture {
+        implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+        service
+          .submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("newsletterbanner")))
+          .futureValue
+        val body = capturePostedBody(wsRequest)
+        (body \ "registration-platform") shouldBe JsDefined(JsString("newsletterbanner"))
+      }
+
+      "omit registration platform when it is absent" in new Fixture {
+        implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+        service.submit(singleNewsletterBaseForm).futureValue
+        capturePostedBody(wsRequest).value.contains("registration-platform") shouldBe false
+      }
+
+      "omit an unrecognised registration platform" in new Fixture {
+        implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+        service
+          .submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("unknown")))
+          .futureValue
+        capturePostedBody(wsRequest).value.contains("registration-platform") shouldBe false
+      }
+    }
+
     "getting registrationLocation from X-GU-GeoLocation header" should {
 
       "use the country group name for a known country code" in new Fixture {
