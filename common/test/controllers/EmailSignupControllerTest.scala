@@ -63,6 +63,28 @@ class EmailSignupControllerTest
 
   "EmailSignupController.submit" when {
 
+    "binding registration-platform" should {
+      "accept a custom platform" in new Fixture {
+        val boundForm = controller.emailForm.bind(
+          Map(
+            "email" -> "test@example.com",
+            "listName" -> "test-newsletter",
+            "registration-platform" -> "newsletter-banner",
+          ),
+        )
+
+        boundForm.get.registrationPlatform shouldBe Some("newsletter-banner")
+      }
+
+      "remain compatible when the field is omitted" in new Fixture {
+        val boundForm = controller.emailForm.bind(
+          Map("email" -> "test@example.com", "listName" -> "test-newsletter"),
+        )
+
+        boundForm.get.registrationPlatform shouldBe None
+      }
+    }
+
     "country (bot honey pot field) is populated with a non-empty string" should {
       "return a success response without calling the Identity API" in new Fixture {
         val request = formRequest()(

@@ -1,5 +1,7 @@
 package controllers
 
+import conf.Configuration
+import conf.switches.Switches.NewslettersRemoveConfirmationStep
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers._
 import org.mockito.Mockito._
@@ -12,6 +14,7 @@ import play.api.libs.ws._
 import play.api.mvc.AnyContentAsEmpty
 import play.api.test.FakeRequest
 import services.newsletters.NewsletterSignupAgent
+import services.newsletters.model.NewsletterResponseV2
 import test.WithTestExecutionContext
 
 import scala.concurrent.Future
@@ -65,6 +68,19 @@ class EmailFormServiceTest
     when(wsRequest.addHttpHeaders(any())) thenReturn wsRequest
     when(wsRequest.post(any[JsValue])(any[BodyWritable[JsValue]])) thenReturn Future.successful(wsResponse)
     when(wsResponse.status) thenReturn 200
+
+    def withSingleOptInNewsletter(test: => Unit): Unit = {
+      val switchWasOn = NewslettersRemoveConfirmationStep.isSwitchedOn
+      val newsletter = mock[NewsletterResponseV2]
+      when(newsletter.emailConfirmation) thenReturn false
+      when(newsletterSignupAgent.getV2NewsletterByName(any[String])) thenReturn Right(Some(newsletter))
+      NewslettersRemoveConfirmationStep.switchOn()
+      try test
+      finally {
+        if (switchWasOn) NewslettersRemoveConfirmationStep.switchOn()
+        else NewslettersRemoveConfirmationStep.switchOff()
+      }
+    }
   }
 
   def capturePostedBody(wsRequest: WSRequest): JsObject = {
@@ -80,6 +96,47 @@ class EmailFormServiceTest
     (body \ "registration-location-state").get
 
   "EmailFormService.submit" when {
+
+    "forwarding registrationPlatform" should {
+      "include the custom platform as a JSON string for consent-signup" in new Fixture {
+        withSingleOptInNewsletter {
+          implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+          service.submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("newsletter-banner"))).futureValue
+
+          verify(wsClient).url(s"${Configuration.id.apiRoot}/consent-signup")
+          (capturePostedBody(wsRequest) \ "registration-platform").get shouldBe JsString("newsletter-banner")
+        }
+      }
+
+      "omit the field entirely when no platform is provided" in new Fixture {
+        withSingleOptInNewsletter {
+          implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+          service.submit(singleNewsletterBaseForm).futureValue
+
+          verify(wsClient).url(s"${Configuration.id.apiRoot}/consent-signup")
+          capturePostedBody(wsRequest).keys should not contain "registration-platform"
+        }
+      }
+
+      "not forward the platform to consent-email" in new Fixture {
+        implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+        service.submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("newsletter-banner"))).futureValue
+
+        verify(wsClient).url(s"${Configuration.id.apiRoot}/consent-email")
+        capturePostedBody(wsRequest).keys should not contain "registration-platform"
+      }
+
+      "not forward the platform when the single opt-in switch is disabled" in new Fixture {
+        withSingleOptInNewsletter {
+          NewslettersRemoveConfirmationStep.switchOff()
+          implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+          service.submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("newsletter-banner"))).futureValue
+
+          verify(wsClient).url(s"${Configuration.id.apiRoot}/consent-email")
+          capturePostedBody(wsRequest).keys should not contain "registration-platform"
+        }
+      }
+    }
 
     "getting registrationLocation from X-GU-GeoLocation header" should {
 

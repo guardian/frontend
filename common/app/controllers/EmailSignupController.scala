@@ -48,6 +48,7 @@ case class EmailForm(
     // legitimate submissions. If populated, the client receives a successful response but no request is
     // made to the Identity API
     country: Option[String],
+    registrationPlatform: Option[String] = None,
 ) {}
 
 case class EmailFormManyNewsletters(
@@ -90,6 +91,8 @@ class EmailFormService(wsClient: WSClient, emailEmbedAgent: NewsletterSignupAgen
   def submit(form: EmailForm)(implicit request: Request[AnyContent]): Future[WSResponse] = {
     val consentMailerUrl = serviceUrl(form, emailEmbedAgent)
     val (registrationLocation, registrationLocationState) = getCountryAndRegion
+    val registrationPlatform =
+      form.registrationPlatform.filter(_ => consentMailerUrl == s"${Configuration.id.apiRoot}/consent-signup")
 
     val consentMailerPayload = JsObject(
       Json
@@ -103,7 +106,7 @@ class EmailFormService(wsClient: WSClient, emailEmbedAgent: NewsletterSignupAgen
           "registration-location" -> registrationLocation,
           "registration-location-state" -> registrationLocationState,
         )
-        .fields,
+        .fields ++ registrationPlatform.map(platform => "registration-platform" -> JsString(platform)).toSeq,
     )
 
     val queryStringParameters = form.ref.map("ref" -> _).toList ++
@@ -230,6 +233,7 @@ class EmailSignupController(
       "g-recaptcha-response" -> optional[String](of[String]),
       "name" -> optional[String](of[String]),
       "country" -> optional[String](of[String]),
+      "registration-platform" -> optional[String](of[String]),
     )(EmailForm.apply)(EmailForm.unapply),
   )
 
