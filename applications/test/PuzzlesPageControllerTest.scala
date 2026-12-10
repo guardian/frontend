@@ -378,6 +378,37 @@ import scala.concurrent.{ExecutionContext, Future}
     )
   }
 
+  it should "clamp V3 archive requests to the first publication date" in {
+    val archiveApi = mock[PuzzlesArchiveApi]
+    when(archiveApi.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))
+      .thenReturn(Future.successful(Nil))
+    when(archiveApi.get(any[LocalDate], any[LocalDate], any[String], eqTo(Option.empty[String]))(any[ExecutionContext]))
+      .thenReturn(Future.successful(Nil))
+    val result = controller(archiveProvider, mock[DotcomRenderingService], archiveApi)
+      .archiveDataForMonth("crosswords", "archive-mini", 2020, 8)(
+        request(
+          "/puzzles-and-games/crosswords/archive-data/archive-mini/2020/8",
+          edition = "UK",
+          participations = "puzzles-new-hub-v3:variant",
+        ),
+      )
+
+    status(result) should be(OK)
+    (contentAsJson(result) \ "selectedPuzzle" \ "id").as[String] should be("archive-mini")
+    (contentAsJson(result) \ "year").as[Int] should be(2025)
+    (contentAsJson(result) \ "month").as[Int] should be(12)
+    (contentAsJson(result) \ "selectedPuzzle" \ "startDate").as[String] should be("2025-12-17")
+    (contentAsJson(result) \ "dataUrl").toOption should be(None)
+    verify(archiveApi).get(
+      eqTo(LocalDate.of(2025, 12, 17)),
+      eqTo(LocalDate.of(2025, 12, 31)),
+      eqTo("CROSSWORD_MINI"),
+      eqTo(Option.empty[String]),
+    )(
+      any[ExecutionContext],
+    )
+  }
+
   it should "reject invalid months before calling the API" in {
     val archiveApi = mock[PuzzlesArchiveApi]
     when(archiveApi.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))

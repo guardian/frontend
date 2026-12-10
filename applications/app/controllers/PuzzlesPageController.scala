@@ -1,6 +1,6 @@
 package controllers
 
-import ab.MaxiCrosswordExperiment
+import ab.{MaxiCrosswordExperiment, PuzzlesHubV3Experiment}
 import common.ImplicitControllerExecutionContext
 import implicits.{HtmlFormat, JsonFormat}
 import implicits.Requests.RichRequestHeader
@@ -227,18 +227,16 @@ class PuzzlesPageController(
       request: RequestHeader,
   ): Future[(model.dotcomrendering.PuzzlesLayout, model.dotcomrendering.PuzzlesArchive)] = {
     val today = LocalDate.now(ZoneId.of("Europe/London"))
-    val yearMonth = requestedMonth
+    val selectedYearMonth = requestedMonth
       .map(month => if (month.isAfter(YearMonth.from(today))) YearMonth.from(today) else month)
       .getOrElse(selectedMonth(request, today))
 
-    val isCurrentMonth = yearMonth == YearMonth.from(today)
-    val startDate = if (isCurrentMonth) today.minusDays(31) else yearMonth.atDay(1)
-    val endDate = if (isCurrentMonth) today else yearMonth.atEndOfMonth()
-
     layoutForRequest.flatMap { layout =>
-      val selection = PuzzlesArchiveBuilder.select(layout, category, puzzle).filter { selected =>
-        !puzzle.exists(isMaxiArchive(category, _)) || selected.puzzle.set == "maxi"
-      }
+      val selection = PuzzlesArchiveBuilder
+        .select(layout, category, puzzle, includeStartDates = PuzzlesHubV3Experiment.isEnabled)
+        .filter { selected =>
+          !puzzle.exists(isMaxiArchive(category, _)) || selected.puzzle.set == "maxi"
+        }
       selection match {
         case None =>
           Future.failed(
@@ -248,6 +246,13 @@ class PuzzlesPageController(
           )
 
         case Some(selection) =>
+          val firstDate = selection.puzzle.startDate.map(LocalDate.parse)
+          val firstMonth = firstDate.map(YearMonth.from)
+          val yearMonth = firstMonth.filter(selectedYearMonth.isBefore).getOrElse(selectedYearMonth)
+          val isCurrentMonth = yearMonth == YearMonth.from(today)
+          val calendarStart = if (isCurrentMonth) today.minusDays(31) else yearMonth.atDay(1)
+          val startDate = firstDate.filter(calendarStart.isBefore).getOrElse(calendarStart)
+          val endDate = if (isCurrentMonth) today else yearMonth.atEndOfMonth()
           PuzzleRecommendations
             .resolveForArchive(
               PuzzlesArchiveBuilder.relatedPuzzleKey(selection),
