@@ -98,10 +98,19 @@ class EmailFormServiceTest
         capturePostedBody(wsRequest).value.contains("registration-platform") shouldBe false
       }
 
-      "omit an unrecognised registration platform" in new Fixture {
+      "include other safe registration platforms" in new Fixture {
         implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
         service
-          .submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("unknown")))
+          .submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("future-source")))
+          .futureValue
+        val body = capturePostedBody(wsRequest)
+        (body \ "registration-platform") shouldBe JsDefined(JsString("future-source"))
+      }
+
+      "omit registration platforms with invalid characters" in new Fixture {
+        implicit val request: FakeRequest[AnyContentAsEmpty.type] = FakeRequest()
+        service
+          .submit(singleNewsletterBaseForm.copy(registrationPlatform = Some("source with spaces")))
           .futureValue
         capturePostedBody(wsRequest).value.contains("registration-platform") shouldBe false
       }

@@ -68,6 +68,8 @@ class EmailFormService(wsClient: WSClient, emailEmbedAgent: NewsletterSignupAgen
     extends LazyLogging
     with RemoteAddress {
 
+  private val registrationPlatformPattern = "^[A-Za-z0-9._-]+$".r
+
   private def getCountryAndRegion(implicit request: Request[AnyContent]): (String, Option[String]) = {
     val countryCode = request.headers
       .get("X-GU-GeoLocation")
@@ -105,7 +107,7 @@ class EmailFormService(wsClient: WSClient, emailEmbedAgent: NewsletterSignupAgen
           "registration-location-state" -> registrationLocationState,
         )
         .fields ++ form.registrationPlatform
-        .filter(_ == "newsletterbanner")
+        .filter(platform => registrationPlatformPattern.pattern.matcher(platform).matches())
         .map(platform => "registration-platform" -> JsString(platform))
         .toSeq,
     )
