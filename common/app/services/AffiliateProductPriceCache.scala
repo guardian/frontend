@@ -7,6 +7,7 @@ import common.{GuLogging, JobScheduler, PekkoAsync}
 import model.dotcomrendering.pageElements.AffiliateProductPrice
 import conf.switches.Switches.AffiliateProductLivePricing
 import conf.Configuration.affiliateLinks
+import utils.RetailerUrl
 
 import play.api.inject.ApplicationLifecycle
 
@@ -41,7 +42,10 @@ object AffiliateProductPriceCache extends GuLogging {
     }
   }
 
-  def getLatestPrice(productUrl: String): Option[AffiliateProductPrice] = latestProductPrices.get().get(productUrl)
+  def getLatestPrice(productUrl: String): Option[AffiliateProductPrice] = {
+    val lookupUrl = RetailerUrl.getRetailerUrl(productUrl).getOrElse(productUrl)
+    latestProductPrices.get().get(lookupUrl)
+  }
 
   /** Allows tests to inject prices without requiring S3 access. */
   def setLatestProductPrices(prices: Map[String, AffiliateProductPrice]): Unit = latestProductPrices.set(prices)
