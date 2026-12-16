@@ -17,8 +17,6 @@ import LocalJsonPuzzlesLayoutProvider.CrosswordDynamicFields
 trait PuzzlesLayoutProvider {
   def getLayout()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout]
 
-  def getLayoutWithMaxi()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] = getLayout()
-
   def getGameCommercialProperties(group: String)(implicit
       executionContext: ExecutionContext,
   ): Future[Map[String, EditionCommercialProperties]] = getLayout().map(_.gameCommercialProperties(group))
@@ -48,38 +46,27 @@ class LocalJsonPuzzlesLayoutProvider(
     Future(blocking(loadLayout()))
 
   override def getLayout()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] =
-    buildLayout(includeMaxi = false)
-
-  override def getLayoutWithMaxi()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] =
-    buildLayout(includeMaxi = true)
-
-  private def buildLayout(includeMaxi: Boolean)(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] =
     Future(blocking(loadLayout())).flatMap { layout =>
-      val baseLayout = if (includeMaxi) layout else filterMaxi(layout, includeMaxi = false)
-      val scheduledLayout = resolveNewsletters(applyFeaturedSchedule(baseLayout))
+      val scheduledLayout = resolveNewsletters(applyFeaturedSchedule(layout))
       val datedLayout = applyIframeDateFallback(scheduledLayout)
       enrichCrosswordItems(datedLayout)
         .recover { case NonFatal(error) =>
           log.warn("Failed to enrich crossword cards from the Puzzles API using the scheduled layout", error)
           datedLayout
         }
-        .map { enriched =>
-          if (includeMaxi) filterMaxi(enriched, includeMaxi = true) else enriched
-        }
+        .map(withoutUnplayableMaxi)
     }
 
   private def isMaxi(item: PuzzleItem): Boolean = item.`type` == "crossword" && item.set == "maxi"
 
-  private def filterMaxi(layout: PuzzlesLayout, includeMaxi: Boolean): PuzzlesLayout = {
+  // The Maxi card only gets a URL from the Puzzles API, so hide it until a Maxi has been published.
+  private def withoutUnplayableMaxi(layout: PuzzlesLayout): PuzzlesLayout = {
     def filterContainer(container: PuzzleContainer): PuzzleContainer = {
       val content = container.content
       container.copy(content =
         content.copy(
-          items =
-            content.items.map(_.filter(item => !isMaxi(item) || (includeMaxi && item.url.exists(_.trim.nonEmpty)))),
+          items = content.items.map(_.filter(item => !isMaxi(item) || item.url.exists(_.trim.nonEmpty))),
           nestedContainers = content.nestedContainers.map(filterContainer),
-          archive = content.archive.filter(item => !isMaxi(item) || includeMaxi),
-          archiveChoices = content.archiveChoices.map(_.filter(item => !isMaxi(item) || includeMaxi)).filter(_.nonEmpty),
         ),
       )
     }
