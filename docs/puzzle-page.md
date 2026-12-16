@@ -129,10 +129,8 @@ up CAPI to construct crossword destinations. Other puzzle card destinations are 
 All Puzzle Page actions (dated render actions and archive redirects alike), like the hub itself, are available to
 every reader.
 
-Two independent server-side A/B tests remain, both always on in local development:
-
-- `puzzles-new-hub-v3` (`PuzzlesHubV3Experiment`): premium access.
-- `puzzles-crosswords-maxi` (`MaxiCrosswordExperiment`): the Maxi crossword.
+Premium access remains behind the `puzzles-new-hub-v3` server-side A/B test (`PuzzlesHubV3Experiment`),
+which is always on in local development.
 
 All archive JSON endpoints and their CORS preflights remain ungated and uncached. DCR fetches these
 through `config.page.ajaxUrl` to avoid the page-host CDN cache when refreshing a reader's progress.
@@ -156,11 +154,8 @@ Dateless game URLs return a temporary `302` redirect to
 `/puzzles-and-games/{group}/archive?puzzle={slug}`, including Film reveal and On the ball.
 Archives use the shared `PuzzlesArchiveBuilder` flow and do not inherit game sponsorship.
 
-Maxi's hub card and crosswords archive require `puzzles-crosswords-maxi:variant` outside local
-development, independently of V3 premium access. For internal testing, use
-`/ab-tests/opt-in/puzzles-crosswords-maxi:variant` on the environment being tested. The hub card is
-shown once the Puzzles API returns a playable `CROSSWORD_MAXI` archive entry. The direct
-Maxi archive page and calendar data responses must not be shared across experiment groups.
+Maxi's hub card, crosswords archive and game pages are available to every reader. The hub card is
+shown once the Puzzles API returns a playable `CROSSWORD_MAXI` archive entry.
 
 ### How to configure/add a new puzzle type
 

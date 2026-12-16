@@ -139,26 +139,7 @@ import scala.concurrent.{ExecutionContext, Future}
   private val maxiArchive = "/puzzles-and-games/crosswords/maxi/archive"
   private val maxiMonth = "/puzzles-and-games/crosswords/archive-data/archive-maxi/2020/9"
 
-  "Maxi archives" should "return uncacheable 404s without Maxi opt-in and without looking up puzzle data" in {
-    val provider = mock[PuzzlesLayoutProvider]
-    val api = mock[PuzzlesArchiveApi]
-    val renderer = mock[DotcomRenderingService]
-    val page = controller(provider, renderer, api)
-    Seq("", "puzzles-crosswords-maxi:control", "puzzles-new-hub-v3:variant").foreach { participation =>
-      Seq(
-        page.renderArchiveForPuzzle("crosswords", "maxi")(request(maxiArchive, participations = participation)),
-        page.archiveDataForMonth("crosswords", "archive-maxi", 2020, 9)(
-          request(maxiMonth, participations = participation),
-        ),
-      ).foreach { result =>
-        status(result) shouldBe NOT_FOUND
-        header("Surrogate-Control", result) should contain("no-store")
-      }
-    }
-    verifyNoInteractions(provider, api, renderer)
-  }
-
-  it should "select the Maxi archive and return its published links with Maxi opt-in alone" in {
+  "Maxi archives" should "select the Maxi archive and return its published links to every reader" in {
     val provider = mock[PuzzlesLayoutProvider]
     val maxiLayout = PuzzlesLayout(
       Seq(
@@ -178,7 +159,7 @@ import scala.concurrent.{ExecutionContext, Future}
         ),
       ),
     )
-    when(provider.getLayoutWithMaxi()(any[ExecutionContext])).thenReturn(Future.successful(maxiLayout))
+    when(provider.getLayout()(any[ExecutionContext])).thenReturn(Future.successful(maxiLayout))
     val api = mock[PuzzlesArchiveApi]
     when(api.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))
       .thenReturn(
@@ -192,17 +173,14 @@ import scala.concurrent.{ExecutionContext, Future}
     when(renderer.getPuzzlesPage(any[WSClient], any[JsValue])(any[RequestHeader]))
       .thenReturn(Future.successful(Results.Ok("rendered by DCR")))
     val page = controller(provider, renderer, api)
-    val variant = "puzzles-crosswords-maxi:variant"
-
-    val html = page.renderArchiveForPuzzle("crosswords", "maxi")(request(maxiArchive, participations = variant))
+    val html = page.renderArchiveForPuzzle("crosswords", "maxi")(request(maxiArchive))
     status(html) shouldBe OK
-    header("Surrogate-Control", html) should contain("no-store")
     val payload = ArgumentCaptor.forClass(classOf[JsValue])
     verify(renderer).getPuzzlesPage(any[WSClient], payload.capture())(any[RequestHeader])
     (payload.getValue \ "archive" \ "selectedPuzzle" \ "id").as[String] shouldBe "archive-maxi"
 
     val month = page.archiveDataForMonth("crosswords", "archive-maxi", 2020, 9)(
-      request(maxiMonth, participations = variant),
+      request(maxiMonth),
     )
     status(month) shouldBe OK
     (contentAsJson(month) \ "items" \ 0 \ "url").as[String] shouldBe "/crosswords/maxi/1"

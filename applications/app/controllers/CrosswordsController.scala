@@ -1,6 +1,6 @@
 package controllers
 
-import ab.{MaxiCrosswordExperiment, PuzzlesHubV3Experiment}
+import ab.PuzzlesHubV3Experiment
 import com.gu.contentapi.client.model.v1.{
   Crossword,
   ItemResponse,
@@ -75,20 +75,18 @@ trait CrosswordController extends BaseController with GuLogging with ImplicitCon
       .map(Some(_))
 
   /** The path of this crossword type's own archive page, so the page can link to it. `None` for crossword types that
-    * have no archive page, and for Maxi outside its experiment.
+    * have no archive page.
     */
   def puzzleArchivePath(
       crossword: CrosswordData,
   )(implicit request: RequestHeader): Future[Option[String]] =
-    if (crossword.crosswordType != "maxi" || MaxiCrosswordExperiment.isEnabled)
-      puzzlesLayoutProvider
-        .getStaticLayout()
-        .map(PuzzlesArchiveBuilder.archivePathFor(_, "crosswords", crossword.crosswordType))
-        .recover { case NonFatal(error) =>
-          log.warn(s"Could not look up the archive page of ${crossword.crosswordType}", error)
-          None
-        }
-    else Future.successful(None)
+    puzzlesLayoutProvider
+      .getStaticLayout()
+      .map(PuzzlesArchiveBuilder.archivePathFor(_, "crosswords", crossword.crosswordType))
+      .recover { case NonFatal(error) =>
+        log.warn(s"Could not look up the archive page of ${crossword.crosswordType}", error)
+        None
+      }
 
   /** `Some(true)` when this crossword is older than the free window and the request is in the puzzles hub v3
     * experiment, `None` otherwise, so every other crossword is sent exactly as before. The date is the UTC date of the
@@ -103,21 +101,6 @@ trait CrosswordController extends BaseController with GuLogging with ImplicitCon
     )(true)
 
   def withCrossword(crosswordType: String, id: Int)(
-      f: (Crossword, ApiContent) => Future[Result],
-  )(implicit request: RequestHeader): Future[Result] = {
-    if (crosswordType != "maxi") {
-      withPublishedCrossword(crosswordType, id)(f)
-    } else {
-      val result =
-        if (MaxiCrosswordExperiment.isEnabled) withPublishedCrossword(crosswordType, id)(f)
-        else Future.successful(NotFound)
-
-      // A cached puzzle or 404 must not be shared across experiment groups.
-      result.map(response => NoCache(response).withHeaders("Surrogate-Control" -> "no-store"))
-    }
-  }
-
-  private def withPublishedCrossword(crosswordType: String, id: Int)(
       f: (Crossword, ApiContent) => Future[Result],
   )(implicit request: RequestHeader): Future[Result] = {
     getCrossword(crosswordType, id).flatMap { response =>
