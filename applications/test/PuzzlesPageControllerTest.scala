@@ -1500,30 +1500,19 @@ import scala.concurrent.{ExecutionContext, Future}
     }
   }
 
-  it should "look up PZLR games only in their test, and never let the CDN share the answer" in {
-    val date = "2026-12-16"
-    val lookup = (api: PuzzlesGameApi, participation: String) =>
-      controller(successfulProvider, mock[DotcomRenderingService], gameApi = api)
-        .puzzleGame("wordbox", date)(
-          request(s"/puzzles-and-games/game/wordbox/$date.json", participations = participation),
-        )
-
-    val hiddenApi = mock[PuzzlesGameApi]
-    val hidden = lookup(hiddenApi, "puzzles-pzlr-games:control")
-    status(hidden) shouldBe NOT_FOUND
-    header("Surrogate-Control", hidden) should contain("no-store")
-    verifyNoInteractions(hiddenApi)
-
+  it should "look up PZLR games without test participation, which the ajaxUrl domain never receives" in {
+    val date = "2026-12-17"
     val api = mock[PuzzlesGameApi]
     val gameUrl = "https://game.puzzlr.net/?game=wordbox&game-tenant=theguardian&game-level=level"
     when(api.get(eqTo("WORDBOX_MEDIUM"), eqTo(LocalDate.parse(date)), eqTo(None))(any[ExecutionContext]))
       .thenReturn(
         Future.successful(Some(PuzzlesApiItem("pzlr-wordbox", "WORDBOX_MEDIUM", date, 0, None, Some(gameUrl)))),
       )
-    val shown = lookup(api, pzlrVariant)
-    status(shown) shouldBe OK
-    (contentAsJson(shown) \ "gameUrl").as[String] shouldBe gameUrl
-    header("Surrogate-Control", shown) should contain("no-store")
+    val result = controller(successfulProvider, mock[DotcomRenderingService], gameApi = api)
+      .puzzleGame("wordbox", date)(request(s"/puzzles-and-games/game/wordbox/$date.json"))
+    status(result) shouldBe OK
+    (contentAsJson(result) \ "gameUrl").as[String] shouldBe gameUrl
+    header("Cache-Control", result) shouldBe Some("private, no-store, no-cache")
   }
 
   it should "return uncached missing-game, authentication and upstream errors" in {

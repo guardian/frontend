@@ -109,7 +109,11 @@ class PuzzlesPageController(
     TinyResponse.noContent(Some("GET, OPTIONS"))
   }
 
-  /** Look up the selected game with the reader's token. Personalised results must never be cached. */
+  /** Look up the selected game with the reader's token. Personalised results must never be cached.
+    *
+    * Not gated by experiments: DCR calls it on `ajaxUrl`, another domain, which doesn't receive the reader's test
+    * participation. Gated games are hidden by their pages instead.
+    */
   def puzzleGame(slug: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
       val crosswordType =
@@ -117,7 +121,6 @@ class PuzzlesPageController(
         else None
       val selection = for {
         puzzleType <- crosswordType.orElse(PuzzlesPageController.PuzzleTypesBySlug.get(slug))
-        if !isPzlrGame(slug) || PzlrGamesExperiment.isEnabled
         parsedDate <- Try(LocalDate.parse(date)).toOption
       } yield puzzleType -> parsedDate
 
@@ -138,7 +141,7 @@ class PuzzlesPageController(
               case NonFatal(_) => BadGateway(Json.obj("message" -> "Failed to retrieve puzzle"))
             }
       }
-      result.map(response => Cors(if (isPzlrGame(slug)) noStorePzlrGame(response) else NoCache(response)))
+      result.map(response => Cors(NoCache(response)))
     }
 
   def puzzleGameOptions(slug: String, date: String): Action[AnyContent] = puzzlesDataOptions()

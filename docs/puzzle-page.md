@@ -176,12 +176,16 @@ Maxi archive page and calendar data responses must not be shared across experime
 
 Wordbox and Colour connect (easy, medium and hard) require `puzzles-pzlr-games:variant` outside
 local development. For internal testing, use `/ab-tests/opt-in/puzzles-pzlr-games:variant` on the
-environment being tested. Outside the variant, their dated pages, their `.json` and their
-`/puzzles-and-games/game/{slug}/{date}.json` lookups return 404 without calling the Puzzles API.
-Their slugs and API types live in `PzlrGames`.
+environment being tested. Outside the variant, their dated pages and their `.json` return 404
+without calling the Puzzles API. Their slugs and API types live in `PzlrGames`.
 
-Every PZLR response, found or not, is sent with `Surrogate-Control: no-store`, so the CDN never
-serves one test group's answer to the other. Hub cards, archives and dateless archive redirects
+Every PZLR page response, found or not, is sent with `Surrogate-Control: no-store`, so the CDN never
+serves one test group's answer to the other.
+
+The `/puzzles-and-games/game/{slug}/{date}.json` lookup is deliberately not gated. DCR calls it on
+`ajaxUrl`, a different domain on CODE and PROD, so it never carries the reader's test participation:
+gating it made every PZLR page show "Unable to load this puzzle". Like every other lookup, it is
+uncached. Hub cards, archives and dateless archive redirects
 are not added yet.
 
 ### How to configure/add a new puzzle type
