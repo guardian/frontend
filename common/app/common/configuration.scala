@@ -468,19 +468,6 @@ class GuardianConfiguration extends GuLogging {
     lazy val frontendAssetsVersion = "v1.6.0"
   }
 
-  object readerRevenue {
-    private lazy val readerRevenueRoot = {
-      configuration.getStringProperty(
-        "readerRevenue.s3.root",
-      ) getOrElse s"${environment.stage.toUpperCase}/reader-revenue"
-    }
-
-    lazy val contributionsPath = "/contributions-banner-deploy-log"
-    lazy val subscriptionsPath = "/subscriptions-banner-deploy-log"
-    lazy val contributionsBannerDeployLogKey = s"$readerRevenueRoot$contributionsPath"
-    lazy val subscriptionsBannerDeployLogKey = s"$readerRevenueRoot$subscriptionsPath"
-  }
-
   object commercial {
 
     lazy val testDomain =
