@@ -396,11 +396,7 @@ class GuardianConfiguration extends GuLogging {
       configuration.getStringProperty("id.digitalpack.url").getOrElse("https://subscribe.theguardian.com")
     lazy val contributeUrl =
       configuration.getStringProperty("id.contribute.url").getOrElse("https://contribute.theguardian.com")
-    lazy val membersDataApiUrl =
-      configuration.getStringProperty("id.members-data-api.url").getOrElse("https://members-data-api.theguardian.com")
     lazy val stripePublicToken = configuration.getStringProperty("id.membership.stripePublicToken").getOrElse("")
-    lazy val accountDeletionApiKey = configuration.getStringProperty("id.accountDeletion.apiKey").getOrElse("")
-    lazy val accountDeletionApiRoot = configuration.getStringProperty("id.accountDeletion.apiRoot").getOrElse("")
   }
 
   object images {
