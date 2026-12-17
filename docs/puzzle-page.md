@@ -52,7 +52,16 @@ Matching DCR's puzzle registry (the trivia games use DCR's `trivia` group):
 | `/puzzles-and-games/trivia-and-quizzes/film-reveal/{date}` | `renderFilmReveal(date)`       | `film-reveal`      | Film reveal       |
 | `/puzzles-and-games/trivia-and-quizzes/on-the-ball/{date}` | `renderOnTheBall(date)`        | `on-the-ball`      | On the ball       |
 
-For all eight, frontend maps the slug to `puzzleType` and requests
+The PZLR games are behind `puzzles-pzlr-games` (see "PZLR games" below):
+
+| Public URL (dated)                                                  | Controller action                         | `slug` sent to DCR      | Title sent to DCR       |
+| ------------------------------------------------------------------- | ----------------------------------------- | ----------------------- | ----------------------- |
+| `/puzzles-and-games/word-games/wordbox/{date}`                      | `renderWordbox(date)`                     | `wordbox`               | Wordbox                 |
+| `/puzzles-and-games/logic-puzzles/colour-connect-easy/{date}`       | `renderColourConnect("easy", date)`       | `colour-connect-easy`   | Colour connect (easy)   |
+| `/puzzles-and-games/logic-puzzles/colour-connect-medium/{date}`     | `renderColourConnect("medium", date)`     | `colour-connect-medium` | Colour connect (medium) |
+| `/puzzles-and-games/logic-puzzles/colour-connect-hard/{date}`       | `renderColourConnect("hard", date)`       | `colour-connect-hard`   | Colour connect (hard)   |
+
+For all of them, frontend maps the slug to `puzzleType` and requests
 `GET /game?puzzleType=...&date=YYYY-MM-DD` using `Configuration.puzzlesApi.baseUrl`
 and the configured API key. The response is a single archive item (no envelope).
 Its `gameUrl` becomes `instance.gameUrl`; DCR preserves its path, puzzle ID and provider
@@ -129,10 +138,11 @@ up CAPI to construct crossword destinations. Other puzzle card destinations are 
 All Puzzle Page actions (dated render actions and archive redirects alike), like the hub itself, are available to
 every reader.
 
-Two independent server-side A/B tests remain, both always on in local development:
+Three independent server-side A/B tests remain, all always on in local development:
 
 - `puzzles-new-hub-v3` (`PuzzlesHubV3Experiment`): premium access.
 - `puzzles-crosswords-maxi` (`MaxiCrosswordExperiment`): the Maxi crossword.
+- `puzzles-pzlr-games` (`PzlrGamesExperiment`): the PZLR games.
 
 All archive JSON endpoints and their CORS preflights remain ungated and uncached. DCR fetches these
 through `config.page.ajaxUrl` to avoid the page-host CDN cache when refreshing a reader's progress.
@@ -161,6 +171,22 @@ development, independently of V3 premium access. For internal testing, use
 `/ab-tests/opt-in/puzzles-crosswords-maxi:variant` on the environment being tested. The hub card is
 shown once the Puzzles API returns a playable `CROSSWORD_MAXI` archive entry. The direct
 Maxi archive page and calendar data responses must not be shared across experiment groups.
+
+### PZLR games
+
+Wordbox and Colour connect (easy, medium and hard) require `puzzles-pzlr-games:variant` outside
+local development. For internal testing, use `/ab-tests/opt-in/puzzles-pzlr-games:variant` on the
+environment being tested. Outside the variant, their dated pages and their `.json` return 404
+without calling the Puzzles API. Their slugs and API types live in `PzlrGames`.
+
+Every PZLR page response, found or not, is sent with `Surrogate-Control: no-store`, so the CDN never
+serves one test group's answer to the other.
+
+The `/puzzles-and-games/game/{slug}/{date}.json` lookup is deliberately not gated. DCR calls it on
+`ajaxUrl`, a different domain on CODE and PROD, so it never carries the reader's test participation:
+gating it made every PZLR page show "Unable to load this puzzle". Like every other lookup, it is
+uncached. Hub cards, archives and dateless archive redirects
+are not added yet.
 
 ### How to configure/add a new puzzle type
 
