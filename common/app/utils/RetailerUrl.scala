@@ -8,28 +8,16 @@ object RetailerUrl {
 
   /** Scala port of `getRetailerUrl` in affiliate-product-directory `packages/common/src/retailer-url.ts`.
     *
-    * Unwraps Skimlinks links (skimresources.com and its subdomains) to the retailer URL held in the `url` query
-    * parameter. Returns None when a wrapper has no valid http(s) destination, and returns the input unchanged when it
-    * is not a Skimlinks link or cannot be parsed.
+    * Unwraps a Skimlinks link (skimresources.com and its subdomains) to the retailer URL in its `url` query parameter.
+    * Returns None when the wrapper has no valid http(s) destination, and returns the input unchanged when it is not a
+    * Skimlinks link or cannot be parsed.
     */
   def getRetailerUrl(url: String): Option[String] =
     parseUrl(url) match {
       case Some(parsed) if isSkimlinksHost(parsed.getHost) =>
-        // Handles at most two levels of nesting; a link still wrapped after that is treated as broken.
-        unwrapOnce(parsed).flatMap { firstDestination =>
-          parseUrl(firstDestination) match {
-            case Some(nested) if isSkimlinksHost(nested.getHost) =>
-              unwrapOnce(nested).filterNot(secondDestination =>
-                parseUrl(secondDestination).exists(u => isSkimlinksHost(u.getHost)),
-              )
-            case _ => Some(firstDestination)
-          }
-        }
+        queryParam(parsed, "url").filter(_.nonEmpty).filter(destination => parseUrl(destination).exists(isHttp))
       case _ => Some(url)
     }
-
-  private def unwrapOnce(wrapper: URL): Option[String] =
-    queryParam(wrapper, "url").filter(_.nonEmpty).filter(destination => parseUrl(destination).exists(isHttp))
 
   private def parseUrl(url: String): Option[URL] = Try(URI.create(url).toURL).toOption
 
