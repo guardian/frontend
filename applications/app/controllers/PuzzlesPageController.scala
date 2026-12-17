@@ -185,26 +185,28 @@ class PuzzlesPageController(
 
   // Fastly strips unrecognised query parameters. Calendar requests must carry
   // their selection in the path so that CODE/PROD receive the requested month.
+  //
+  // Not gated by the Maxi experiment: DCR calls it on `ajaxUrl`, another domain, which doesn't receive the reader's
+  // test participation. The Maxi archive page is gated instead.
   def archiveDataForMonth(category: String, puzzle: String, year: Int, month: Int): Action[AnyContent] =
     Action.async { implicit request =>
       val maxi = isMaxiArchive(category, puzzle)
       val result =
-        if (maxi && !MaxiCrosswordExperiment.isEnabled) Future.successful(NotFound)
-        else
-          Try(YearMonth.of(year, month)).toOption match {
-            case None                 => Future.successful(BadRequest)
-            case Some(requestedMonth) =>
-              buildArchive(
-                category,
-                Some(puzzle),
-                Some(requestedMonth),
-                request.headers.get("Authorization"),
-              )
-                .map { case (_, archive) =>
-                  Ok(Json.toJson(archive))
-                }
-                .recoverWith { case _: NoSuchElementException => notFound }
-          }
+        Try(YearMonth.of(year, month)).toOption match {
+          case None                 => Future.successful(BadRequest)
+          case Some(requestedMonth) =>
+            buildArchive(
+              category,
+              Some(puzzle),
+              Some(requestedMonth),
+              request.headers.get("Authorization"),
+              layout = Option.when(maxi)(puzzlesLayoutProvider.getLayoutWithMaxi()),
+            )
+              .map { case (_, archive) =>
+                Ok(Json.toJson(archive))
+              }
+              .recoverWith { case _: NoSuchElementException => notFound }
+        }
       result.map(response => Cors(if (maxi) noStoreMaxiArchive(response) else NoCache(response)))
     }
 
@@ -223,6 +225,7 @@ class PuzzlesPageController(
       puzzle: Option[String] = None,
       requestedMonth: Option[YearMonth] = None,
       authorization: Option[String] = None,
+      layout: Option[Future[model.dotcomrendering.PuzzlesLayout]] = None,
   )(implicit
       request: RequestHeader,
   ): Future[(model.dotcomrendering.PuzzlesLayout, model.dotcomrendering.PuzzlesArchive)] = {
@@ -231,7 +234,7 @@ class PuzzlesPageController(
       .map(month => if (month.isAfter(YearMonth.from(today))) YearMonth.from(today) else month)
       .getOrElse(selectedMonth(request, today))
 
-    layoutForRequest.flatMap { layout =>
+    layout.getOrElse(layoutForRequest).flatMap { layout =>
       val selection = PuzzlesArchiveBuilder
         .select(layout, category, puzzle, includeStartDates = PuzzlesHubV3Experiment.isEnabled)
         .filter { selected =>

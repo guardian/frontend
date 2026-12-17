@@ -22,7 +22,7 @@ import model.dotcomrendering.{
 }
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.{any, eq => eqTo}
-import org.mockito.Mockito.{times, verify, verifyNoInteractions, when}
+import org.mockito.Mockito.{never, times, verify, verifyNoInteractions, when}
 import org.scalatest.DoNotDiscover
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -139,23 +139,48 @@ import scala.concurrent.{ExecutionContext, Future}
   private val maxiArchive = "/puzzles-and-games/crosswords/maxi/archive"
   private val maxiMonth = "/puzzles-and-games/crosswords/archive-data/archive-maxi/2020/9"
 
-  "Maxi archives" should "return uncacheable 404s without Maxi opt-in and without looking up puzzle data" in {
+  "Maxi archives" should "return an uncacheable 404 page without Maxi opt-in and without looking up puzzle data" in {
     val provider = mock[PuzzlesLayoutProvider]
     val api = mock[PuzzlesArchiveApi]
     val renderer = mock[DotcomRenderingService]
     val page = controller(provider, renderer, api)
     Seq("", "puzzles-crosswords-maxi:control", "puzzles-new-hub-v3:variant").foreach { participation =>
-      Seq(
-        page.renderArchiveForPuzzle("crosswords", "maxi")(request(maxiArchive, participations = participation)),
-        page.archiveDataForMonth("crosswords", "archive-maxi", 2020, 9)(
-          request(maxiMonth, participations = participation),
-        ),
-      ).foreach { result =>
-        status(result) shouldBe NOT_FOUND
-        header("Surrogate-Control", result) should contain("no-store")
-      }
+      val result =
+        page.renderArchiveForPuzzle("crosswords", "maxi")(request(maxiArchive, participations = participation))
+      status(result) shouldBe NOT_FOUND
+      header("Surrogate-Control", result) should contain("no-store")
     }
     verifyNoInteractions(provider, api, renderer)
+  }
+
+  it should "serve calendar data without opt-in, which the ajaxUrl domain never receives" in {
+    val provider = mock[PuzzlesLayoutProvider]
+    val maxiLayout = PuzzlesLayout(
+      Seq(
+        PuzzleContainer(
+          id = "crosswords",
+          title = "Crosswords",
+          content = PuzzleContent(
+            Nil,
+            Nil,
+            archiveChoices = Some(Seq(PuzzleItem("archive-maxi", "Maxi", "crossword", "maxi", "archive"))),
+          ),
+        ),
+      ),
+    )
+    when(provider.getLayoutWithMaxi()(any[ExecutionContext])).thenReturn(Future.successful(maxiLayout))
+    val api = mock[PuzzlesArchiveApi]
+    when(api.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))
+      .thenReturn(
+        Future.successful(Seq(PuzzlesApiItem("1", "CROSSWORD_MAXI", "2020-09-07", 0, None, Some("/crosswords/maxi/1")))),
+      )
+
+    val month = controller(provider, mock[DotcomRenderingService], api)
+      .archiveDataForMonth("crosswords", "archive-maxi", 2020, 9)(request(maxiMonth))
+    status(month) shouldBe OK
+    header("Surrogate-Control", month) should contain("no-store")
+    (contentAsJson(month) \ "items" \ 0 \ "url").as[String] shouldBe "/crosswords/maxi/1"
+    verify(provider, never()).getLayout()(any[ExecutionContext])
   }
 
   it should "select the Maxi archive and return its published links with Maxi opt-in alone" in {
