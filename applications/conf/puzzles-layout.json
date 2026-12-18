@@ -280,6 +280,15 @@
 						"cardVariant": "archive",
 						"url": "/puzzles-and-games/word-games/word-wheel/archive",
 						"variant": "archive-page"
+					},
+					{
+						"id": "archive-wordiply",
+						"title": "Wordiply",
+						"type": "wordiply",
+						"set": "all",
+						"cardVariant": "archive",
+						"url": "/puzzles-and-games/word-games/wordiply/archive",
+						"variant": "archive-page"
 					}
 				]
 			}
