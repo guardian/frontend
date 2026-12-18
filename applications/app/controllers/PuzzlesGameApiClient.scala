@@ -53,7 +53,7 @@ class PuzzlesGameApiClient(wsClient: WSClient) extends PuzzlesGameApi with GuLog
                     if (item.puzzleType == puzzleType && item.publishDate.take(10) == date.toString)
                       Future.successful(
                         Some(
-                          if (Configuration.environment.isDev)
+                          if (Configuration.environment.isDev || Configuration.environment.isCode)
                             item.copy(gameUrl = stagingGameUrls.get(puzzleType).orElse(item.gameUrl))
                           else item,
                         ),
