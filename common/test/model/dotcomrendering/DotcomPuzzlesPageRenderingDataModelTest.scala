@@ -168,4 +168,54 @@ import staticpages.StaticPages
     )
     (archive \ "commercialProperties" \ "AU").toOption shouldBe None
   }
+
+  it should "send an archive the sponsor of its category's hub section, not of its game pages" in {
+    def sponsor(name: String) = PuzzleSponsor(
+      name = name,
+      label = "Supported by",
+      sponsorUri = "https://example.com",
+      aboutUri = Some("https://example.com/about"),
+      logo = PuzzleSponsorLogo("https://example.com/logo.png", None, 2),
+    )
+    val crosswords =
+      layout.containers.head.copy(id = "crosswords", sponsorship = Map("AU" -> sponsor("Section sponsor")))
+    val sponsoredLayout = layout.copy(
+      containers = layout.containers :+ crosswords,
+      gameSponsorship = Map("word-games" -> Map("AU" -> sponsor("Game sponsor"))),
+    )
+    def archiveJson(category: String) =
+      DotcomPuzzlesPageRenderingDataModel.toJson(
+        DotcomPuzzlesPageRenderingDataModel.archive(
+          StaticPages.dcrSimplePuzzlesArchivePage(s"/puzzles-and-games/$category/archive", category, ""),
+          sponsoredLayout,
+          PuzzlesArchive(
+            category = category,
+            title = category,
+            description = "",
+            selectedPuzzle = PuzzlesArchivePuzzle(
+              "word-wheel",
+              "Word wheel",
+              "WORD_WHEEL",
+              None,
+              "word-wheel",
+              s"/puzzles-and-games/$category/word-wheel/archive",
+            ),
+            puzzles = Seq.empty,
+            year = 2026,
+            month = 10,
+            items = Seq.empty,
+            hasError = false,
+            moreFrom = Seq.empty,
+          ),
+          requestWithParticipations,
+        ),
+      )
+
+    val crosswordsArchive = archiveJson("crosswords")
+    (crosswordsArchive \ "commercialProperties" \ "AU" \ "branding" \ "sponsorName").as[String] should be(
+      "Section sponsor",
+    )
+    (crosswordsArchive \ "commercialProperties" \ "UK").toOption shouldBe None
+    (archiveJson("word-games") \ "commercialProperties" \ "AU").toOption shouldBe None
+  }
 }

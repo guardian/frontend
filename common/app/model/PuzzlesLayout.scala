@@ -223,6 +223,11 @@ case class PuzzlesLayout(
   def commercialProperties: Map[String, EditionCommercialProperties] =
     PuzzleSponsor.commercialProperties(sponsorship)
 
+  def containerCommercialProperties(containerId: String): Map[String, EditionCommercialProperties] =
+    PuzzleSponsor.commercialProperties(
+      containers.find(_.id == containerId).map(_.sponsorship).getOrElse(Map.empty),
+    )
+
   def gameCommercialProperties(group: String): Map[String, EditionCommercialProperties] =
     PuzzleSponsor.commercialProperties(
       gameSponsorship.getOrElse(group, Map.empty).map { case (editionId, gameSponsor) =>
@@ -232,7 +237,7 @@ case class PuzzlesLayout(
 }
 
 object PuzzlesLayout {
-  private val GameSponsorshipGroups = Set("word-games", "logic-puzzles")
+  private val GameSponsorshipGroups = Set("word-games", "logic-puzzles", "trivia-and-quizzes")
 
   private val rawReads: Reads[PuzzlesLayout] = (
     (__ \ "containers").read[Seq[PuzzleContainer]] and
