@@ -124,17 +124,15 @@ up CAPI to construct crossword destinations. Other puzzle card destinations are 
     GET /puzzles-and-games/word-games/wordiply             -> PuzzlesPageController.redirectWordiplyArchive
     ```
 
-### Access gate: reuses the Puzzles Hub edition check
+### Access
 
-All Puzzle Page actions (dated render actions and archive redirects alike) are gated behind
-`common.PuzzlesHubAccess.isAvailable`, the same edition check used by this controller's
-`renderPuzzles`/`renderPuzzlesJson` hub actions. Requests return `404` unless the request's edition is one of
-`PuzzlesHubAccess.Editions` (currently all editions), or the app runs in local development.
-To change availability, keep `PuzzlesHubAccess.Editions` and `PUZZLES_HUB_EDITIONS` in sync with
-dotcom-rendering (`src/lib/puzzlesHubAccess.ts`), which applies the same rule again before rendering.
+All Puzzle Page actions (dated render actions and archive redirects alike), like the hub itself, are available to
+every reader.
 
-Premium access (v3) still requires the hub edition and explicit `puzzles-new-hub-v3:variant` outside local development.
-Keep v3 at 0% for this launch. The development bypass remains in place.
+Two independent server-side A/B tests remain, both always on in local development:
+
+- `puzzles-new-hub-v3` (`PuzzlesHubV3Experiment`): premium access.
+- `puzzles-crosswords-maxi` (`MaxiCrosswordExperiment`): the Maxi crossword.
 
 All archive JSON endpoints and their CORS preflights remain ungated and uncached. DCR fetches these
 through `config.page.ajaxUrl` to avoid the page-host CDN cache when refreshing a reader's progress.
@@ -157,6 +155,15 @@ are looked up exactly as requested; publication availability is determined by `/
 Dateless game URLs return a temporary `302` redirect to
 `/puzzles-and-games/{group}/archive?puzzle={slug}`, including Film reveal and On the ball.
 Archives use the shared `PuzzlesArchiveBuilder` flow and do not inherit game sponsorship.
+
+Maxi's hub card and crosswords archive require `puzzles-crosswords-maxi:variant` outside local
+development, independently of V3 premium access. For internal testing, use
+`/ab-tests/opt-in/puzzles-crosswords-maxi:variant` on the environment being tested. The hub card is
+shown once the Puzzles API returns a playable `CROSSWORD_MAXI` archive entry. The direct
+Maxi archive page must not be shared across experiment groups. Its calendar data
+(`archive-data/archive-maxi/...`) is deliberately not gated: DCR fetches it on `ajaxUrl`, a different
+domain on CODE and PROD, which never receives the reader's test participation, so gating it broke
+month navigation. It is still sent uncached.
 
 ### How to configure/add a new puzzle type
 
@@ -258,7 +265,7 @@ dev-build` -> `run`, with `article-rendering.baseURL` pointed at `http://localho
 `docs/03-dev-howtos/14-override-default-configuration.md` for the `devOverrides` mechanism, and
 `docs/01-start-here/01-installation-steps.md` for the `dev-build` local dev setup).
 
-No experiment header is needed to view trivia. Local development bypasses the hub edition check.
+No experiment header is needed to view trivia.
 
 The `.json` route variant returns the DCR rendering data without needing DCR itself to be reachable.
 
@@ -291,6 +298,7 @@ This repo POSTs the following to DCR's `/PuzzlePage` endpoint:
 | `editionId`            | string  | The edition (e.g. `UK`, `US`, `AU`) resolved from the request.                                                                                                                                  |
 | `instance`             | object  | Per-instance data - see below.                                                                                                                                                                  |
 | `isAdFreeUser`         | boolean | Whether the reader has an ad-free subscription. This suppresses ads, not sponsorship.                                                                                                           |
+| `contributionsServiceUrl` | string | Base URL of the contributions service (`Configuration.contributionsService.url`), used by DCR for the header and banner reader revenue asks. Same field the Puzzles Hub and crossword contracts send. |
 | `commercialProperties` | object  | Resolved sponsorship by edition ID, using the existing article branding shape. Empty when there is no explicit game sponsorship; DCR also accepts an omitted field for backwards compatibility. |
 
 `instance` fields (`PuzzlePageInstance`):

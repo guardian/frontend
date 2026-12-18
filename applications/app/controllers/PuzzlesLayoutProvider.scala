@@ -9,12 +9,15 @@ import services.newsletters.NewsletterSignupAgent
 
 import java.time.{Clock, DayOfWeek, LocalDate, ZoneId}
 import scala.concurrent.{ExecutionContext, Future, blocking}
+import scala.util.Try
 import scala.util.control.NonFatal
 
 import LocalJsonPuzzlesLayoutProvider.CrosswordDynamicFields
 
 trait PuzzlesLayoutProvider {
   def getLayout()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout]
+
+  def getLayoutWithMaxi()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] = getLayout()
 
   def getGameCommercialProperties(group: String)(implicit
       executionContext: ExecutionContext,
@@ -45,14 +48,43 @@ class LocalJsonPuzzlesLayoutProvider(
     Future(blocking(loadLayout()))
 
   override def getLayout()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] =
-    Future(blocking(loadLayout())).flatMap { baseLayout =>
+    buildLayout(includeMaxi = false)
+
+  override def getLayoutWithMaxi()(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] =
+    buildLayout(includeMaxi = true)
+
+  private def buildLayout(includeMaxi: Boolean)(implicit executionContext: ExecutionContext): Future[PuzzlesLayout] =
+    Future(blocking(loadLayout())).flatMap { layout =>
+      val baseLayout = if (includeMaxi) layout else filterMaxi(layout, includeMaxi = false)
       val scheduledLayout = resolveNewsletters(applyFeaturedSchedule(baseLayout))
       val datedLayout = applyIframeDateFallback(scheduledLayout)
-      enrichCrosswordItems(datedLayout).recover { case NonFatal(error) =>
-        log.warn("Failed to enrich crossword cards from the Puzzles API using the scheduled layout", error)
-        datedLayout
-      }
+      enrichCrosswordItems(datedLayout)
+        .recover { case NonFatal(error) =>
+          log.warn("Failed to enrich crossword cards from the Puzzles API using the scheduled layout", error)
+          datedLayout
+        }
+        .map { enriched =>
+          if (includeMaxi) filterMaxi(enriched, includeMaxi = true) else enriched
+        }
     }
+
+  private def isMaxi(item: PuzzleItem): Boolean = item.`type` == "crossword" && item.set == "maxi"
+
+  private def filterMaxi(layout: PuzzlesLayout, includeMaxi: Boolean): PuzzlesLayout = {
+    def filterContainer(container: PuzzleContainer): PuzzleContainer = {
+      val content = container.content
+      container.copy(content =
+        content.copy(
+          items =
+            content.items.map(_.filter(item => !isMaxi(item) || (includeMaxi && item.url.exists(_.trim.nonEmpty)))),
+          nestedContainers = content.nestedContainers.map(filterContainer),
+          archive = content.archive.filter(item => !isMaxi(item) || includeMaxi),
+          archiveChoices = content.archiveChoices.map(_.filter(item => !isMaxi(item) || includeMaxi)).filter(_.nonEmpty),
+        ),
+      )
+    }
+    layout.copy(containers = layout.containers.map(filterContainer))
+  }
 
   private def applyFeaturedSchedule(layout: PuzzlesLayout): PuzzlesLayout = {
     val day = LocalDate.now(clock.withZone(LocalJsonPuzzlesLayoutProvider.FeaturedScheduleZone)).getDayOfWeek
@@ -170,6 +202,8 @@ class LocalJsonPuzzlesLayoutProvider(
             image = item.image.orElse(dynamicFields.image),
             imageAlt = item.imageAlt.orElse(Some(s"${item.title} illustration")),
             setter = dynamicFields.setter.orElse(item.setter),
+            date = dynamicFields.publishDate.orElse(item.date),
+            cadence = dynamicFields.cadence.orElse(item.cadence),
           ),
         )
         .getOrElse(item)
@@ -196,12 +230,17 @@ class LocalJsonPuzzlesLayoutProvider(
               .reverse
               .flatMap { item =>
                 item.gameUrl.filter(_.trim.nonEmpty).map { url =>
+                  val publishDate = Option
+                    .when(set == "maxi")(item.publishDate.take(10))
+                    .flatMap(date => Try(LocalDate.parse(date)).toOption)
                   CrosswordDynamicFields(
                     url = url,
                     image =
                       if (set == "genius") None
                       else Some(s"https://api.nextgen.guardianapps.co.uk/crosswords/$set/${item.puzzleId}.svg"),
                     setter = item.setterName.map(_.trim).filter(_.nonEmpty),
+                    publishDate = publishDate.map(_.toString),
+                    cadence = publishDate.map(PuzzleRecommendations.cadenceFor(_, today)),
                   )
                 }
               }
@@ -225,19 +264,20 @@ object LocalJsonPuzzlesLayoutProvider {
   private def puzzleArtwork(filename: String): String =
     s"https://i.guim.co.uk/img/uploads/2026/09/15/$filename.png?width=440&dpr=2&s=none"
 
-  private def featuredCrossword(id: String, title: String, set: String): PuzzleItem = {
-    val artworkSet = if (set == "weekend") "GENERAL-KNOWLEDGE" else set.toUpperCase(java.util.Locale.ROOT)
+  private def featuredTrivia(id: String, title: String): PuzzleItem =
     PuzzleItem(
       id = s"featured-$id",
       title = title,
-      `type` = "crossword",
-      set = set,
+      `type` = id,
+      set = "all",
       cardVariant = "large",
-      image = Some(puzzleArtwork(s"crossword-$artworkSet")),
+      cadence = Some("Daily"),
+      image = Some(s"https://i.guim.co.uk/img/uploads/2026/10/28/$id-featured.png?width=440&dpr=2&s=none"),
       imageAlt = Some(s"$title illustration"),
-      backgroundColour = Some("#FCE1CE"),
+      slug = Some(s"trivia-and-quizzes/$id"),
+      variant = Some("iframe-page"),
+      backgroundColour = Some("#F3FBFB"),
     )
-  }
 
   private def featuredSudoku(id: String, title: String, set: String, amuseLabsSet: String): PuzzleItem =
     PuzzleItem(
@@ -287,30 +327,33 @@ object LocalJsonPuzzlesLayoutProvider {
   private[controllers] def featuredPuzzlesFor(day: DayOfWeek): Seq[PuzzleItem] = day match {
     case DayOfWeek.MONDAY =>
       Seq(
-        featuredCrossword("crossword-quick", "Quick crossword", "quick"),
         featuredSudoku("sudoku-easy", "Easy sudoku", "easy", "guardian-sudoku-easy"),
+        wordWheel,
       )
     case DayOfWeek.TUESDAY =>
-      Seq(featuredCrossword("crossword-mini", "Mini crossword", "mini"), wordWheel)
+      Seq(wordWheel, featuredTrivia("film-reveal", "Film reveal"))
     case DayOfWeek.WEDNESDAY =>
       Seq(
-        featuredCrossword("crossword-cryptic", "Cryptic crossword", "cryptic"),
+        featuredTrivia("on-the-ball", "On the ball"),
         featuredSudoku("sudoku-medium", "Medium sudoku", "medium", "guardian-sudoku-medium"),
       )
     case DayOfWeek.THURSDAY =>
-      Seq(featuredCrossword("crossword-quick", "Quick crossword", "quick"), wordiply)
-    case DayOfWeek.FRIDAY =>
       Seq(
-        featuredCrossword("crossword-mini", "Mini crossword", "mini"),
+        wordiply,
         featuredSudoku("sudoku-hard", "Hard sudoku", "hard", "guardian-sudoku-hard"),
       )
-    case DayOfWeek.SATURDAY =>
+    case DayOfWeek.FRIDAY =>
       Seq(
-        featuredCrossword("crossword-weekend", "General knowledge crossword", "weekend"),
+        featuredTrivia("film-reveal", "Film reveal"),
         featuredSudoku("sudoku-killer", "Killer sudoku", "killer", "guardian-killer-sudoku-medium"),
       )
+    case DayOfWeek.SATURDAY =>
+      Seq(featuredTrivia("on-the-ball", "On the ball"), wordWheel)
     case DayOfWeek.SUNDAY =>
-      Seq(featuredCrossword("crossword-quiptic", "Quiptic crossword", "quiptic"), wordWheel)
+      Seq(
+        featuredSudoku("sudoku-medium", "Medium sudoku", "medium", "guardian-sudoku-medium"),
+        featuredTrivia("film-reveal", "Film reveal"),
+      )
   }
 
   private[controllers] val CrosswordSeriesTags: Map[String, String] = Map(
@@ -329,5 +372,11 @@ object LocalJsonPuzzlesLayoutProvider {
     "azed" -> "crosswords/series/azed",
   )
 
-  private[controllers] case class CrosswordDynamicFields(url: String, image: Option[String], setter: Option[String])
+  private[controllers] case class CrosswordDynamicFields(
+      url: String,
+      image: Option[String],
+      setter: Option[String],
+      publishDate: Option[String],
+      cadence: Option[String],
+  )
 }

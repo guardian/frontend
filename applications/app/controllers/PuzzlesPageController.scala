@@ -1,6 +1,7 @@
 package controllers
 
-import common.{ImplicitControllerExecutionContext, PuzzlesHubAccess}
+import ab.{MaxiCrosswordExperiment, PuzzlesHubV3Experiment}
+import common.ImplicitControllerExecutionContext
 import implicits.{HtmlFormat, JsonFormat}
 import implicits.Requests.RichRequestHeader
 import model.dotcomrendering.{
@@ -29,7 +30,6 @@ class PuzzlesPageController(
     remoteRenderer: DotcomRenderingService,
     puzzlesGameApi: PuzzlesGameApi,
     puzzlesNewsletters: PuzzlesNewsletters,
-    indexController: IndexController,
     val controllerComponents: ControllerComponents,
 )(implicit context: ApplicationContext)
     extends BaseController
@@ -40,49 +40,49 @@ class PuzzlesPageController(
       Cached(CacheTime.NotFound)(Cached.WithoutRevalidationResult(NotFound)),
     )
 
-  /** Readers outside the editions the hub is available in (see `PuzzlesHubAccess`) get the existing
-    * `/puzzles-and-games` tag page, as if the hub did not exist, rather than a 404.
-    */
-  private def tagPage(implicit request: RequestHeader): Future[Result] =
-    indexController.renderItem(PuzzlesPageController.HubTagPath)
+  private def layoutForRequest(implicit request: RequestHeader) =
+    if (MaxiCrosswordExperiment.isEnabled) puzzlesLayoutProvider.getLayoutWithMaxi()
+    else puzzlesLayoutProvider.getLayout()
+
+  private def isMaxiArchive(category: String, puzzle: String): Boolean =
+    category == "crosswords" && Set("maxi", "archive-maxi", "crossword-maxi").contains(puzzle)
+
+  private def noStoreMaxiArchive(result: Result): Result =
+    NoCache(result).withHeaders("Surrogate-Control" -> "no-store")
 
   def renderPuzzles(): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) tagPage
-      else
-        request.getRequestFormat match {
-          case HtmlFormat =>
-            val page = StaticPages.dcrSimplePuzzlesPage(request.path)
+      request.getRequestFormat match {
+        case HtmlFormat =>
+          val page = StaticPages.dcrSimplePuzzlesPage(request.path)
 
-            puzzlesLayoutProvider.getLayout().flatMap { layout =>
-              val renderingData = DotcomPuzzlesPageRenderingDataModel(page, layout, request)
-              remoteRenderer.getPuzzlesPage(
-                wsClient,
-                DotcomPuzzlesPageRenderingDataModel.toJson(renderingData),
-              )
-            }
+          layoutForRequest.flatMap { layout =>
+            val renderingData = DotcomPuzzlesPageRenderingDataModel(page, layout, request)
+            remoteRenderer.getPuzzlesPage(
+              wsClient,
+              DotcomPuzzlesPageRenderingDataModel.toJson(renderingData),
+            )
+          }
 
-          case _ => notFound
-        }
+        case _ => notFound
+      }
     }
 
   def renderPuzzlesJson(): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) tagPage
-      else
-        request.getRequestFormat match {
-          case JsonFormat =>
-            val page = StaticPages.dcrSimplePuzzlesPage(request.path)
+      request.getRequestFormat match {
+        case JsonFormat =>
+          val page = StaticPages.dcrSimplePuzzlesPage(request.path)
 
-            puzzlesLayoutProvider.getLayout().map { layout =>
-              val renderingData = DotcomPuzzlesPageRenderingDataModel(page, layout, request)
-              common
-                .renderJson(DotcomPuzzlesPageRenderingDataModel.toJson(renderingData), page)
-                .as("application/json")
-            }
+          layoutForRequest.map { layout =>
+            val renderingData = DotcomPuzzlesPageRenderingDataModel(page, layout, request)
+            common
+              .renderJson(DotcomPuzzlesPageRenderingDataModel.toJson(renderingData), page)
+              .as("application/json")
+          }
 
-          case _ => notFound
-        }
+        case _ => notFound
+      }
     }
 
   def puzzlesProgress(): Action[AnyContent] =
@@ -103,11 +103,14 @@ class PuzzlesPageController(
     TinyResponse.noContent(Some("GET, OPTIONS"))
   }
 
-  /** Resolve the iframe URL with the browser's token; personalised URLs must never be cached. */
+  /** Look up the selected game with the reader's token. Personalised results must never be cached. */
   def puzzleGame(slug: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
+      val crosswordType =
+        if (slug.startsWith("crossword-")) PuzzlesArchiveBuilder.apiType("crossword", slug.stripPrefix("crossword-"))
+        else None
       val selection = for {
-        puzzleType <- PuzzlesPageController.PuzzleTypesBySlug.get(slug)
+        puzzleType <- crosswordType.orElse(PuzzlesPageController.PuzzleTypesBySlug.get(slug))
         parsedDate <- Try(LocalDate.parse(date)).toOption
       } yield puzzleType -> parsedDate
 
@@ -117,8 +120,10 @@ class PuzzlesPageController(
           puzzlesGameApi
             .get(puzzleType, parsedDate, request.headers.get(AUTHORIZATION))
             .map {
-              case Some(game) if game.gameUrl.exists(_.trim.nonEmpty) => Ok(Json.toJson(game))
-              case _                                                  => NotFound
+              // The crossword page already has the grid, so it can use the game's status without a gameUrl.
+              case Some(game) if crosswordType.isDefined || game.gameUrl.exists(_.trim.nonEmpty) =>
+                Ok(Json.toJson(game))
+              case _ => NotFound
             }
             .recover {
               case PuzzlesGameApiError(status) if status == 401 || status == 403 =>
@@ -147,51 +152,62 @@ class PuzzlesPageController(
 
   private def renderArchive(category: String, puzzle: Option[String] = None): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable || request.getRequestFormat != HtmlFormat)
-        notFound
-      else
-        buildArchive(category, puzzle)
-          .flatMap { case (layout, archive) =>
-            val unmatched = puzzle.filterNot(value => PuzzlesArchiveBuilder.matches(archive.selectedPuzzle, value))
-            // The path names a specific puzzle, so an unknown one is a 404 rather than the category's first puzzle.
-            // A puzzle the layout lists but that has no archive (yet) is sent to its category's archive instead.
-            if (unmatched.exists(value => PuzzlesArchiveBuilder.isKnownPuzzle(layout, category, value)))
-              Future.successful(Redirect(PuzzlesArchiveBuilder.categoryArchivePath(category), FOUND))
-            else if (unmatched.isDefined) notFound
-            else {
-              // A puzzle's own archive page is titled after that puzzle, not after its category.
-              val (title, description) =
-                if (puzzle.isDefined)
-                  archive.selectedPuzzle.title ->
-                    s"Play the full ${archive.selectedPuzzle.title} archive from the Guardian. Track your progress of what you've played and started."
-                else archive.title -> archive.description
-              val page = StaticPages.dcrSimplePuzzlesArchivePage(request.path, title, description)
-              val renderingData = DotcomPuzzlesPageRenderingDataModel.archive(page, layout, archive, request)
-              remoteRenderer.getPuzzlesPage(wsClient, DotcomPuzzlesPageRenderingDataModel.toJson(renderingData))
+      val maxi = puzzle.exists(isMaxiArchive(category, _))
+      val result =
+        if (maxi && !MaxiCrosswordExperiment.isEnabled) Future.successful(NotFound)
+        else if (request.getRequestFormat != HtmlFormat)
+          notFound
+        else
+          buildArchive(category, puzzle)
+            .flatMap { case (layout, archive) =>
+              val unmatched = puzzle.filterNot(value => PuzzlesArchiveBuilder.matches(archive.selectedPuzzle, value))
+              // The path names a specific puzzle, so an unknown one is a 404 rather than the category's first puzzle.
+              // A puzzle the layout lists but that has no archive (yet) is sent to its category's archive instead.
+              if (unmatched.exists(value => PuzzlesArchiveBuilder.isKnownPuzzle(layout, category, value)))
+                Future.successful(Redirect(PuzzlesArchiveBuilder.categoryArchivePath(category), FOUND))
+              else if (unmatched.isDefined) notFound
+              else {
+                // A puzzle's own archive page is titled after that puzzle, not after its category.
+                val (title, description) =
+                  if (puzzle.isDefined)
+                    archive.selectedPuzzle.title ->
+                      s"Play the full ${archive.selectedPuzzle.title} archive from the Guardian. Track your progress of what you've played and started."
+                  else archive.title -> archive.description
+                val page = StaticPages.dcrSimplePuzzlesArchivePage(request.path, title, description)
+                val renderingData = DotcomPuzzlesPageRenderingDataModel.archive(page, layout, archive, request)
+                remoteRenderer.getPuzzlesPage(wsClient, DotcomPuzzlesPageRenderingDataModel.toJson(renderingData))
+              }
             }
-          }
-          .recoverWith { case _: NoSuchElementException => notFound }
+            .recoverWith { case _: NoSuchElementException => notFound }
+
+      if (maxi) result.map(noStoreMaxiArchive) else result
     }
 
   // Fastly strips unrecognised query parameters. Calendar requests must carry
   // their selection in the path so that CODE/PROD receive the requested month.
+  //
+  // Not gated by the Maxi experiment: DCR calls it on `ajaxUrl`, another domain, which doesn't receive the reader's
+  // test participation. The Maxi archive page is gated instead.
   def archiveDataForMonth(category: String, puzzle: String, year: Int, month: Int): Action[AnyContent] =
     Action.async { implicit request =>
-      val result = Try(YearMonth.of(year, month)).toOption match {
-        case None                 => Future.successful(BadRequest)
-        case Some(requestedMonth) =>
-          buildArchive(
-            category,
-            Some(puzzle),
-            Some(requestedMonth),
-            request.headers.get("Authorization"),
-          )
-            .map { case (_, archive) =>
-              Ok(Json.toJson(archive))
-            }
-            .recoverWith { case _: NoSuchElementException => notFound }
-      }
-      result.map(response => Cors(NoCache(response)))
+      val maxi = isMaxiArchive(category, puzzle)
+      val result =
+        Try(YearMonth.of(year, month)).toOption match {
+          case None                 => Future.successful(BadRequest)
+          case Some(requestedMonth) =>
+            buildArchive(
+              category,
+              Some(puzzle),
+              Some(requestedMonth),
+              request.headers.get("Authorization"),
+              layout = Option.when(maxi)(puzzlesLayoutProvider.getLayoutWithMaxi()),
+            )
+              .map { case (_, archive) =>
+                Ok(Json.toJson(archive))
+              }
+              .recoverWith { case _: NoSuchElementException => notFound }
+        }
+      result.map(response => Cors(if (maxi) noStoreMaxiArchive(response) else NoCache(response)))
     }
 
   private def selectedMonth(request: RequestHeader, today: LocalDate): YearMonth = {
@@ -209,20 +225,22 @@ class PuzzlesPageController(
       puzzle: Option[String] = None,
       requestedMonth: Option[YearMonth] = None,
       authorization: Option[String] = None,
+      layout: Option[Future[model.dotcomrendering.PuzzlesLayout]] = None,
   )(implicit
       request: RequestHeader,
   ): Future[(model.dotcomrendering.PuzzlesLayout, model.dotcomrendering.PuzzlesArchive)] = {
     val today = LocalDate.now(ZoneId.of("Europe/London"))
-    val yearMonth = requestedMonth
+    val selectedYearMonth = requestedMonth
       .map(month => if (month.isAfter(YearMonth.from(today))) YearMonth.from(today) else month)
       .getOrElse(selectedMonth(request, today))
 
-    val isCurrentMonth = yearMonth == YearMonth.from(today)
-    val startDate = if (isCurrentMonth) today.minusDays(31) else yearMonth.atDay(1)
-    val endDate = if (isCurrentMonth) today else yearMonth.atEndOfMonth()
-
-    puzzlesLayoutProvider.getLayout().flatMap { layout =>
-      PuzzlesArchiveBuilder.select(layout, category, puzzle) match {
+    layout.getOrElse(layoutForRequest).flatMap { layout =>
+      val selection = PuzzlesArchiveBuilder
+        .select(layout, category, puzzle, includeStartDates = PuzzlesHubV3Experiment.isEnabled)
+        .filter { selected =>
+          !puzzle.exists(isMaxiArchive(category, _)) || selected.puzzle.set == "maxi"
+        }
+      selection match {
         case None =>
           Future.failed(
             new NoSuchElementException(
@@ -231,6 +249,13 @@ class PuzzlesPageController(
           )
 
         case Some(selection) =>
+          val firstDate = selection.puzzle.startDate.map(LocalDate.parse)
+          val firstMonth = firstDate.map(YearMonth.from)
+          val yearMonth = firstMonth.filter(selectedYearMonth.isBefore).getOrElse(selectedYearMonth)
+          val isCurrentMonth = yearMonth == YearMonth.from(today)
+          val calendarStart = if (isCurrentMonth) today.minusDays(31) else yearMonth.atDay(1)
+          val startDate = firstDate.filter(calendarStart.isBefore).getOrElse(calendarStart)
+          val endDate = if (isCurrentMonth) today else yearMonth.atEndOfMonth()
           PuzzleRecommendations
             .resolveForArchive(
               PuzzlesArchiveBuilder.relatedPuzzleKey(selection),
@@ -276,8 +301,7 @@ class PuzzlesPageController(
   /** Iframe puzzle pages resolve their slug and URL date through GET /game. Crosswords retain their own routes. */
   def renderSudoku(variant: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else if (PuzzlesPageController.SudokuVariants.contains(variant))
+      if (PuzzlesPageController.SudokuVariants.contains(variant))
         renderPuzzlePageContent(
           PuzzlesPageController.LogicPuzzlesGroup,
           s"sudoku-$variant",
@@ -289,8 +313,7 @@ class PuzzlesPageController(
 
   def renderSudokuJson(variant: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else if (PuzzlesPageController.SudokuVariants.contains(variant))
+      if (PuzzlesPageController.SudokuVariants.contains(variant))
         renderPuzzlePageContentJson(
           PuzzlesPageController.LogicPuzzlesGroup,
           s"sudoku-$variant",
@@ -302,130 +325,109 @@ class PuzzlesPageController(
 
   def redirectSudokuArchive(variant: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else if (PuzzlesPageController.SudokuVariants.contains(variant))
+      if (PuzzlesPageController.SudokuVariants.contains(variant))
         redirectToArchive(PuzzlesPageController.LogicPuzzlesGroup, s"sudoku-$variant")
       else notFound
     }
 
   def renderWordWheel(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContent(
-          PuzzlesPageController.WordGamesGroup,
-          PuzzlesPageController.WordWheelSlug,
-          "Word wheel",
-          date,
-        )
+      renderPuzzlePageContent(
+        PuzzlesPageController.WordGamesGroup,
+        PuzzlesPageController.WordWheelSlug,
+        "Word wheel",
+        date,
+      )
     }
 
   def renderWordWheelJson(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContentJson(
-          PuzzlesPageController.WordGamesGroup,
-          PuzzlesPageController.WordWheelSlug,
-          "Word wheel",
-          date,
-        )
+      renderPuzzlePageContentJson(
+        PuzzlesPageController.WordGamesGroup,
+        PuzzlesPageController.WordWheelSlug,
+        "Word wheel",
+        date,
+      )
     }
 
   def redirectWordWheelArchive(): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else redirectToArchive(PuzzlesPageController.WordGamesGroup, PuzzlesPageController.WordWheelSlug)
+      redirectToArchive(PuzzlesPageController.WordGamesGroup, PuzzlesPageController.WordWheelSlug)
     }
 
   def renderWordiply(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContent(
-          PuzzlesPageController.WordGamesGroup,
-          PuzzlesPageController.WordiplySlug,
-          "Wordiply",
-          date,
-        )
+      renderPuzzlePageContent(
+        PuzzlesPageController.WordGamesGroup,
+        PuzzlesPageController.WordiplySlug,
+        "Wordiply",
+        date,
+      )
     }
 
   def renderWordiplyJson(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContentJson(
-          PuzzlesPageController.WordGamesGroup,
-          PuzzlesPageController.WordiplySlug,
-          "Wordiply",
-          date,
-        )
+      renderPuzzlePageContentJson(
+        PuzzlesPageController.WordGamesGroup,
+        PuzzlesPageController.WordiplySlug,
+        "Wordiply",
+        date,
+      )
     }
 
   def redirectWordiplyArchive(): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else redirectToArchive(PuzzlesPageController.WordGamesGroup, PuzzlesPageController.WordiplySlug)
+      redirectToArchive(PuzzlesPageController.WordGamesGroup, PuzzlesPageController.WordiplySlug)
     }
 
   def renderFilmReveal(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContent(
-          PuzzlesPageController.TriviaAndQuizzesGroup,
-          PuzzlesPageController.FilmRevealSlug,
-          "Film reveal",
-          date,
-        )
+      renderPuzzlePageContent(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.FilmRevealSlug,
+        "Film reveal",
+        date,
+      )
     }
 
   def renderFilmRevealJson(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContentJson(
-          PuzzlesPageController.TriviaAndQuizzesGroup,
-          PuzzlesPageController.FilmRevealSlug,
-          "Film reveal",
-          date,
-        )
+      renderPuzzlePageContentJson(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.FilmRevealSlug,
+        "Film reveal",
+        date,
+      )
     }
 
   def redirectFilmRevealArchive(): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else redirectToArchive(PuzzlesPageController.TriviaAndQuizzesGroup, PuzzlesPageController.FilmRevealSlug)
+      redirectToArchive(PuzzlesPageController.TriviaAndQuizzesGroup, PuzzlesPageController.FilmRevealSlug)
     }
 
   def renderOnTheBall(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContent(
-          PuzzlesPageController.TriviaAndQuizzesGroup,
-          PuzzlesPageController.OnTheBallSlug,
-          "On the ball",
-          date,
-        )
+      renderPuzzlePageContent(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.OnTheBallSlug,
+        "On the ball",
+        date,
+      )
     }
 
   def renderOnTheBallJson(date: String): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else
-        renderPuzzlePageContentJson(
-          PuzzlesPageController.TriviaAndQuizzesGroup,
-          PuzzlesPageController.OnTheBallSlug,
-          "On the ball",
-          date,
-        )
+      renderPuzzlePageContentJson(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.OnTheBallSlug,
+        "On the ball",
+        date,
+      )
     }
 
   def redirectOnTheBallArchive(): Action[AnyContent] =
     Action.async { implicit request =>
-      if (!PuzzlesHubAccess.isAvailable) notFound
-      else redirectToArchive(PuzzlesPageController.TriviaAndQuizzesGroup, PuzzlesPageController.OnTheBallSlug)
+      redirectToArchive(PuzzlesPageController.TriviaAndQuizzesGroup, PuzzlesPageController.OnTheBallSlug)
     }
 
   /** Temporary (302) redirect to `group`'s archive page, filtered to `slug`. */
@@ -510,9 +512,6 @@ class PuzzlesPageController(
 }
 
 object PuzzlesPageController {
-
-  /** Path of the tag page served at `/puzzles-and-games` when the hub is not enabled for the reader. */
-  val HubTagPath = "puzzles-and-games"
 
   val PuzzleTypesBySlug: Map[String, String] = Map(
     "sudoku-easy" -> "SUDOKU_EASY",

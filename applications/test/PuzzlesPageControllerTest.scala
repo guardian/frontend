@@ -2,7 +2,6 @@ package test
 
 import ab.ABTests
 import controllers.{
-  IndexController,
   PuzzlesApiItem,
   PuzzlesArchiveApi,
   PuzzlesGameApi,
@@ -23,7 +22,7 @@ import model.dotcomrendering.{
 }
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.{any, eq => eqTo}
-import org.mockito.Mockito.{times, verify, verifyNoInteractions, when}
+import org.mockito.Mockito.{never, times, verify, verifyNoInteractions, when}
 import org.scalatest.DoNotDiscover
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -68,7 +67,6 @@ import scala.concurrent.{ExecutionContext, Future}
       puzzlesProgressApi: PuzzlesProgressApi = mock[PuzzlesProgressApi],
       newsletterAgent: NewsletterSignupAgent = new NewsletterSignupAgent(mock[NewsletterApi]),
       gameApi: PuzzlesGameApi = successfulGameApi,
-      indexController: IndexController = mock[IndexController],
   ): PuzzlesPageController =
     new PuzzlesPageController(
       mock[WSClient],
@@ -78,7 +76,6 @@ import scala.concurrent.{ExecutionContext, Future}
       renderer,
       gameApi,
       new PuzzlesNewsletters(newsletterAgent),
-      indexController,
       stubControllerComponents(),
     )
 
@@ -137,6 +134,109 @@ import scala.concurrent.{ExecutionContext, Future}
     )
     when(provider.getLayout()(any[ExecutionContext])).thenReturn(Future.successful(archiveLayout))
     provider
+  }
+
+  private val maxiArchive = "/puzzles-and-games/crosswords/maxi/archive"
+  private val maxiMonth = "/puzzles-and-games/crosswords/archive-data/archive-maxi/2020/9"
+
+  "Maxi archives" should "return an uncacheable 404 page without Maxi opt-in and without looking up puzzle data" in {
+    val provider = mock[PuzzlesLayoutProvider]
+    val api = mock[PuzzlesArchiveApi]
+    val renderer = mock[DotcomRenderingService]
+    val page = controller(provider, renderer, api)
+    Seq("", "puzzles-crosswords-maxi:control", "puzzles-new-hub-v3:variant").foreach { participation =>
+      val result =
+        page.renderArchiveForPuzzle("crosswords", "maxi")(request(maxiArchive, participations = participation))
+      status(result) shouldBe NOT_FOUND
+      header("Surrogate-Control", result) should contain("no-store")
+    }
+    verifyNoInteractions(provider, api, renderer)
+  }
+
+  it should "serve calendar data without opt-in, which the ajaxUrl domain never receives" in {
+    val provider = mock[PuzzlesLayoutProvider]
+    val maxiLayout = PuzzlesLayout(
+      Seq(
+        PuzzleContainer(
+          id = "crosswords",
+          title = "Crosswords",
+          content = PuzzleContent(
+            Nil,
+            Nil,
+            archiveChoices = Some(Seq(PuzzleItem("archive-maxi", "Maxi", "crossword", "maxi", "archive"))),
+          ),
+        ),
+      ),
+    )
+    when(provider.getLayoutWithMaxi()(any[ExecutionContext])).thenReturn(Future.successful(maxiLayout))
+    val api = mock[PuzzlesArchiveApi]
+    when(api.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))
+      .thenReturn(
+        Future.successful(Seq(PuzzlesApiItem("1", "CROSSWORD_MAXI", "2020-09-07", 0, None, Some("/crosswords/maxi/1")))),
+      )
+
+    val month = controller(provider, mock[DotcomRenderingService], api)
+      .archiveDataForMonth("crosswords", "archive-maxi", 2020, 9)(request(maxiMonth))
+    status(month) shouldBe OK
+    header("Surrogate-Control", month) should contain("no-store")
+    (contentAsJson(month) \ "items" \ 0 \ "url").as[String] shouldBe "/crosswords/maxi/1"
+    verify(provider, never()).getLayout()(any[ExecutionContext])
+  }
+
+  it should "select the Maxi archive and return its published links with Maxi opt-in alone" in {
+    val provider = mock[PuzzlesLayoutProvider]
+    val maxiLayout = PuzzlesLayout(
+      Seq(
+        PuzzleContainer(
+          id = "crosswords",
+          title = "Crosswords",
+          content = PuzzleContent(
+            Nil,
+            Nil,
+            archiveChoices = Some(
+              Seq(
+                PuzzleItem("archive-quick", "Quick", "crossword", "quick", "archive"),
+                PuzzleItem("archive-maxi", "Maxi", "crossword", "maxi", "archive"),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+    when(provider.getLayoutWithMaxi()(any[ExecutionContext])).thenReturn(Future.successful(maxiLayout))
+    val api = mock[PuzzlesArchiveApi]
+    when(api.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))
+      .thenReturn(
+        Future.successful(
+          Seq(
+            PuzzlesApiItem("1", "CROSSWORD_MAXI", "2020-09-07", 0, None, Some("/crosswords/maxi/1")),
+          ),
+        ),
+      )
+    val renderer = mock[DotcomRenderingService]
+    when(renderer.getPuzzlesPage(any[WSClient], any[JsValue])(any[RequestHeader]))
+      .thenReturn(Future.successful(Results.Ok("rendered by DCR")))
+    val page = controller(provider, renderer, api)
+    val variant = "puzzles-crosswords-maxi:variant"
+
+    val html = page.renderArchiveForPuzzle("crosswords", "maxi")(request(maxiArchive, participations = variant))
+    status(html) shouldBe OK
+    header("Surrogate-Control", html) should contain("no-store")
+    val payload = ArgumentCaptor.forClass(classOf[JsValue])
+    verify(renderer).getPuzzlesPage(any[WSClient], payload.capture())(any[RequestHeader])
+    (payload.getValue \ "archive" \ "selectedPuzzle" \ "id").as[String] shouldBe "archive-maxi"
+
+    val month = page.archiveDataForMonth("crosswords", "archive-maxi", 2020, 9)(
+      request(maxiMonth, participations = variant),
+    )
+    status(month) shouldBe OK
+    (contentAsJson(month) \ "items" \ 0 \ "url").as[String] shouldBe "/crosswords/maxi/1"
+    verify(api).get(
+      eqTo(LocalDate.of(2020, 9, 1)),
+      eqTo(LocalDate.of(2020, 9, 30)),
+      eqTo("CROSSWORD_MAXI"),
+      eqTo(Option.empty[String]),
+    )(any[ExecutionContext])
   }
 
   private def request(path: String, edition: String = "INT", participations: String = ""): Request[AnyContent] = {
@@ -303,6 +403,37 @@ import scala.concurrent.{ExecutionContext, Future}
     )
   }
 
+  it should "clamp V3 archive requests to the first publication date" in {
+    val archiveApi = mock[PuzzlesArchiveApi]
+    when(archiveApi.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))
+      .thenReturn(Future.successful(Nil))
+    when(archiveApi.get(any[LocalDate], any[LocalDate], any[String], eqTo(Option.empty[String]))(any[ExecutionContext]))
+      .thenReturn(Future.successful(Nil))
+    val result = controller(archiveProvider, mock[DotcomRenderingService], archiveApi)
+      .archiveDataForMonth("crosswords", "archive-mini", 2020, 8)(
+        request(
+          "/puzzles-and-games/crosswords/archive-data/archive-mini/2020/8",
+          edition = "UK",
+          participations = "puzzles-new-hub-v3:variant",
+        ),
+      )
+
+    status(result) should be(OK)
+    (contentAsJson(result) \ "selectedPuzzle" \ "id").as[String] should be("archive-mini")
+    (contentAsJson(result) \ "year").as[Int] should be(2025)
+    (contentAsJson(result) \ "month").as[Int] should be(12)
+    (contentAsJson(result) \ "selectedPuzzle" \ "startDate").as[String] should be("2025-12-17")
+    (contentAsJson(result) \ "dataUrl").toOption should be(None)
+    verify(archiveApi).get(
+      eqTo(LocalDate.of(2025, 12, 17)),
+      eqTo(LocalDate.of(2025, 12, 31)),
+      eqTo("CROSSWORD_MINI"),
+      eqTo(Option.empty[String]),
+    )(
+      any[ExecutionContext],
+    )
+  }
+
   it should "reject invalid months before calling the API" in {
     val archiveApi = mock[PuzzlesArchiveApi]
     when(archiveApi.get(any[LocalDate], any[LocalDate], any[String], any[Option[String]])(any[ExecutionContext]))
@@ -426,74 +557,70 @@ import scala.concurrent.{ExecutionContext, Future}
     (json \ "layout").as[JsValue] should be(Json.toJson(layout))
   }
 
-  Seq("", "puzzles-new-hub-v2:control").foreach { participations =>
-    "Puzzles hub trivia visibility" should s"retain the full layout in HTML and JSON with participation '$participations'" in {
-      val trivia = PuzzleContainer(
-        id = "trivia-and-quizzes",
-        title = "Trivia & quizzes",
-        variant = Some("standard"),
-        content = PuzzleContent(
-          Seq(Seq(PuzzleItem("film-reveal", "Film reveal", "film-reveal", "all", "primary"))),
-          Seq.empty,
-        ),
-      )
-      val quick = layout.containers.head.content.items.head.head
-      val filmReveal = trivia.content.items.head.head
-      val onTheBall = filmReveal.copy(id = "on-the-ball", `type` = "on-the-ball", title = "On the ball")
-      val featuredQuick = quick.copy(id = "featured-quick")
-      val nestedQuick = quick.copy(id = "nested-quick")
-      val archiveQuick = quick.copy(id = "archive-quick", cardVariant = "archive")
-      val v1Nested = layout.containers.head.copy(
-        id = "nested-v1",
-        content = PuzzleContent(Seq(Seq(nestedQuick)), Nil),
-      )
-      val v1Featured = layout.containers.head.copy(
-        id = "featured-puzzles",
-        variant = Some("featured"),
-        content = PuzzleContent(
-          Seq(Seq(featuredQuick)),
-          Seq(v1Nested),
-          archiveChoices = Some(Seq(archiveQuick)),
-        ),
-      )
-      val featuredWithV2Games = v1Featured.copy(content =
-        v1Featured.content.copy(
-          items = Seq(Seq(featuredQuick, filmReveal.copy(id = "featured-film"), onTheBall.copy(id = "featured-ball"))),
-          nestedContainers = Seq(
-            v1Nested.copy(content =
-              v1Nested.content.copy(
-                items = Seq(Seq(nestedQuick, onTheBall.copy(id = "nested-ball"), filmReveal.copy(id = "nested-film"))),
-                archive = Some(filmReveal.copy(id = "nested-film-archive", cardVariant = "archive")),
-              ),
-            ),
-          ),
-          archiveChoices = Some(
-            Seq(
-              filmReveal.copy(id = "archive-film", cardVariant = "archive"),
-              archiveQuick,
-              onTheBall.copy(id = "archive-ball", cardVariant = "archive"),
+  "Puzzles hub trivia visibility" should "retain the full layout in HTML and JSON" in {
+    val trivia = PuzzleContainer(
+      id = "trivia-and-quizzes",
+      title = "Trivia & quizzes",
+      variant = Some("standard"),
+      content = PuzzleContent(
+        Seq(Seq(PuzzleItem("film-reveal", "Film reveal", "film-reveal", "all", "primary"))),
+        Seq.empty,
+      ),
+    )
+    val quick = layout.containers.head.content.items.head.head
+    val filmReveal = trivia.content.items.head.head
+    val onTheBall = filmReveal.copy(id = "on-the-ball", `type` = "on-the-ball", title = "On the ball")
+    val featuredQuick = quick.copy(id = "featured-quick")
+    val nestedQuick = quick.copy(id = "nested-quick")
+    val archiveQuick = quick.copy(id = "archive-quick", cardVariant = "archive")
+    val nestedPuzzles = layout.containers.head.copy(
+      id = "nested-v1",
+      content = PuzzleContent(Seq(Seq(nestedQuick)), Nil),
+    )
+    val featuredPuzzles = layout.containers.head.copy(
+      id = "featured-puzzles",
+      variant = Some("featured"),
+      content = PuzzleContent(
+        Seq(Seq(featuredQuick)),
+        Seq(nestedPuzzles),
+        archiveChoices = Some(Seq(archiveQuick)),
+      ),
+    )
+    val featuredWithTrivia = featuredPuzzles.copy(content =
+      featuredPuzzles.content.copy(
+        items = Seq(Seq(featuredQuick, filmReveal.copy(id = "featured-film"), onTheBall.copy(id = "featured-ball"))),
+        nestedContainers = Seq(
+          nestedPuzzles.copy(content =
+            nestedPuzzles.content.copy(
+              items = Seq(Seq(nestedQuick, onTheBall.copy(id = "nested-ball"), filmReveal.copy(id = "nested-film"))),
+              archive = Some(filmReveal.copy(id = "nested-film-archive", cardVariant = "archive")),
             ),
           ),
         ),
-      )
-      val fullLayout = layout.copy(containers = layout.containers ++ Seq(featuredWithV2Games, trivia))
-      val provider = mock[PuzzlesLayoutProvider]
-      when(provider.getLayout()(any[ExecutionContext])).thenReturn(Future.successful(fullLayout))
-      val renderer = mock[DotcomRenderingService]
-      when(renderer.getPuzzlesPage(any[WSClient], any[JsValue])(any[RequestHeader]))
-        .thenReturn(Future.successful(Results.Ok("rendered by DCR")))
-      val c = controller(provider, renderer)
-      val html = c.renderPuzzles()(request("/puzzles-and-games", participations = participations))
-      status(html) shouldBe OK
-      val payload = ArgumentCaptor.forClass(classOf[JsValue])
-      verify(renderer).getPuzzlesPage(any[WSClient], payload.capture())(any[RequestHeader])
-      val json = c.renderPuzzlesJson()(request("/puzzles-and-games.json", participations = participations))
-      status(json) shouldBe OK
-      (contentAsJson(json) \ "config" \ "serverSideABTests" \ "puzzles-new-hub-v2").asOpt[String] shouldBe
-        Option.when(participations.nonEmpty)("control")
-      (payload.getValue \ "layout").as[PuzzlesLayout] shouldBe fullLayout
-      (contentAsJson(json) \ "layout").as[PuzzlesLayout] shouldBe fullLayout
-    }
+        archiveChoices = Some(
+          Seq(
+            filmReveal.copy(id = "archive-film", cardVariant = "archive"),
+            archiveQuick,
+            onTheBall.copy(id = "archive-ball", cardVariant = "archive"),
+          ),
+        ),
+      ),
+    )
+    val fullLayout = layout.copy(containers = layout.containers ++ Seq(featuredWithTrivia, trivia))
+    val provider = mock[PuzzlesLayoutProvider]
+    when(provider.getLayout()(any[ExecutionContext])).thenReturn(Future.successful(fullLayout))
+    val renderer = mock[DotcomRenderingService]
+    when(renderer.getPuzzlesPage(any[WSClient], any[JsValue])(any[RequestHeader]))
+      .thenReturn(Future.successful(Results.Ok("rendered by DCR")))
+    val c = controller(provider, renderer)
+    val html = c.renderPuzzles()(request("/puzzles-and-games"))
+    status(html) shouldBe OK
+    val payload = ArgumentCaptor.forClass(classOf[JsValue])
+    verify(renderer).getPuzzlesPage(any[WSClient], payload.capture())(any[RequestHeader])
+    val json = c.renderPuzzlesJson()(request("/puzzles-and-games.json"))
+    status(json) shouldBe OK
+    (payload.getValue \ "layout").as[PuzzlesLayout] shouldBe fullLayout
+    (contentAsJson(json) \ "layout").as[PuzzlesLayout] shouldBe fullLayout
   }
 
   "Crossword archive rendering" should "keep the trivia category in the layout for navigation" in {
@@ -798,9 +925,9 @@ import scala.concurrent.{ExecutionContext, Future}
   }
 
   /** Puzzle Page: a generic page template for iframe-based puzzle types, nested under
-    * `/puzzles-and-games/{group}/{game}/{date}`, gated behind the same `PuzzlesHubAccess` edition check as the hub
-    * actions above - reusing the existing gate rather than a new one. Crosswords are explicitly out of scope for Puzzle
-    * Page and are not exercised by these tests.
+    * `/puzzles-and-games/{group}/{game}/{date}`, available to every reader, like the hub actions above - reusing the
+    * existing gate rather than a new one. Crosswords are explicitly out of scope for Puzzle Page and are not exercised
+    * by these tests.
     */
   private def stubbedPuzzlePageRenderer(): DotcomRenderingService = {
     val renderer = mock[DotcomRenderingService]
@@ -1283,6 +1410,32 @@ import scala.concurrent.{ExecutionContext, Future}
     header("Access-Control-Allow-Origin", result) shouldBe Some(allowedOrigin)
     contentAsString(result) should not include "reader-token"
     verify(api).get(eqTo("WORDWHEEL"), eqTo(date), eqTo(Some("Bearer reader-token")))(any[ExecutionContext])
+  }
+
+  it should "return crossword completion without a game URL or experiment cookie" in {
+    val api = mock[PuzzlesGameApi]
+    val date = LocalDate.of(2026, 9, 26)
+    val item = PuzzlesApiItem(
+      "guardian-crossword-quick-123",
+      "CROSSWORD_QUICK",
+      date.toString,
+      100,
+      None,
+      None,
+      Some("completed"),
+    )
+    val token = Some("Bearer reader-token")
+    when(api.get(eqTo(item.puzzleType), eqTo(date), eqTo(token))(any[ExecutionContext]))
+      .thenReturn(Future.successful(Some(item)))
+    val lookup = controller(successfulProvider, mock[DotcomRenderingService], gameApi = api)
+      .puzzleGame("crossword-quick", date.toString)
+    val result = lookup(
+      request(s"/puzzles-and-games/game/crossword-quick/$date.json")
+        .withHeaders(Headers("Authorization" -> token.get)),
+    )
+    status(result) shouldBe OK
+    (contentAsJson(result) \ "gameStatus").as[String] shouldBe "completed"
+    header("Cache-Control", result) shouldBe Some("private, no-store, no-cache")
   }
 
   it should "support anonymous lookups" in {

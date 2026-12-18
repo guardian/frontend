@@ -2,6 +2,7 @@ package model.dotcomrendering
 
 import common.{CanonicalLink, Edition}
 import common.commercial.EditionCommercialProperties
+import conf.Configuration
 import model.Page
 import navigation.{FooterLinks, Nav}
 import play.api.libs.json.{JsObject, JsValue, Json, OWrites}
@@ -31,9 +32,7 @@ case class PuzzlePageInstance(
     /** Best-effort "more from puzzles and games" recommendations: one related puzzle from each of the other Puzzles &
       * Games categories (excluding this instance's own game), populated by `PuzzlesPageController`. Reuses the same
       * `PuzzleItem` shape already used by the (unrelated) Puzzles Hub feature (see `PuzzlesLayout.scala`), rather than
-      * a bespoke type, since DCR's rail consumes the same card fields (id/title/type/set/url/image/etc). DCR gates
-      * actually rendering this rail behind its own `isPuzzlesHubAvailable` check (see docs/puzzle-page.md), so it's
-      * safe/expected for this to be populated ahead of that check passing.
+      * a bespoke type, since DCR's rail consumes the same card fields (id/title/type/set/url/image/etc).
       */
     moreFromPuzzlesAndGames: Seq[PuzzleItem] = Nil,
     puzzlesSupporting: Option[PuzzleGameSupporting] = None,
@@ -73,6 +72,12 @@ case class DotcomPuzzlePageRenderingDataModel(
       * gap this field closes, coordinated with that DCR-side change.
       */
     isAdFreeUser: Boolean,
+    /** Base URL of the contributions service, used by DCR for the header and banner reader revenue asks. Same value the
+      * Puzzles Hub contract (`DotcomPuzzlesPageRenderingDataModel.contributionsServiceUrl`) and the crossword article
+      * contract already send. Without it DCR's `PuzzlePageLayout` has no base URL and the asks request `/header` and
+      * `/banner` relative to theguardian.com, which fail.
+      */
+    contributionsServiceUrl: String,
     commercialProperties: Map[String, EditionCommercialProperties] = Map.empty,
 )
 
@@ -99,6 +104,7 @@ object DotcomPuzzlePageRenderingDataModel {
       editionId = edition.id,
       instance = instance,
       isAdFreeUser = views.support.Commercial.isAdFree(request),
+      contributionsServiceUrl = Configuration.contributionsService.url,
     )
   }
 

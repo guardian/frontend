@@ -233,7 +233,7 @@ object CompetitionsProvider {
       "Championship",
       "English",
       showInTeamsList = true,
-      tableDividers = List(2, 6, 21),
+      tableDividers = List(2, 8, 21),
     ),
     Competition(
       "120",

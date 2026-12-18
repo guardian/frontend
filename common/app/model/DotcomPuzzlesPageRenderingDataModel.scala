@@ -33,6 +33,7 @@ case class PuzzlesArchivePuzzle(
     set: String,
     /** Path of this puzzle's own archive page, e.g. `/puzzles-and-games/crosswords/quick/archive`. */
     path: String,
+    startDate: Option[String] = None,
 )
 
 object PuzzlesArchivePuzzle {
