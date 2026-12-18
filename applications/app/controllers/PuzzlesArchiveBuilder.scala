@@ -26,6 +26,7 @@ object PuzzlesArchiveBuilder {
     ("sudoku", "hard") -> "SUDOKU_HARD",
     ("sudoku", "killer") -> "SUDOKU_KILLER",
     ("word-wheel", "all") -> "WORDWHEEL",
+    ("wordiply", "all") -> "WORDIPLY",
     ("film-reveal", "all") -> "FILMREVEAL",
     ("on-the-ball", "all") -> "ONTHEBALL",
   )
@@ -45,6 +46,7 @@ object PuzzlesArchiveBuilder {
     "SUDOKU_HARD" -> "2025-05-07",
     "SUDOKU_KILLER" -> "2025-05-07",
     "WORDWHEEL" -> "2025-05-07",
+    "WORDIPLY" -> "2022-12-22",
     "ONTHEBALL" -> "2025-10-01",
     "FILMREVEAL" -> "2025-10-07",
   )
