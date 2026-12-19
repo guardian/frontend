@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import common.{BadConfigurationException, Edition, GuLogging}
 import conf.Configuration._
+import play.api.http.HeaderNames.AUTHORIZATION
 import play.api.libs.json._
 import play.api.libs.ws.WSClient
 
@@ -51,9 +52,15 @@ class OphanApi(wsClient: WSClient)(implicit executionContext: ExecutionContext)
       val queryString = params map { case (k, v) =>
         s"$k=${URLEncoder.encode(v, "utf-8")}"
       } mkString "&"
-      val url = s"${ensureHostSecure(host)}/$path?$queryString&api-key=$key"
+      val baseUrl = s"${ensureHostSecure(host)}/$path"
+      val url = if (queryString.isEmpty) baseUrl else s"$baseUrl?$queryString"
       log.debug(s"Making request to Ophan API: $url")
-      wsClient.url(url).withRequestTimeout(10.seconds).getOKResponse().map(_.json)
+      wsClient
+        .url(url)
+        .addHttpHeaders(AUTHORIZATION -> s"Bearer $key")
+        .withRequestTimeout(10.seconds)
+        .getOKResponse()
+        .map(_.json)
     }
 
     maybeJson getOrElse {
