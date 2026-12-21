@@ -28,7 +28,7 @@ object PA {
     ("700", "World Cup"),
     ("721", "International friendlies"),
     ("870", "Women's World Cup"),
-    ("960", "Women's Champion League"),
+    ("960", "Women's Champions League"),
     ("961", "Women's Super League"),
   )
   def competitionName(season: Season): String = competitionNames.getOrElse(season.id, season.name)
