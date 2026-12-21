@@ -28,8 +28,8 @@ object PA {
     ("700", "World Cup"),
     ("721", "International friendlies"),
     ("870", "Women's World Cup"),
-    ("960", "Women's Champions League"),
     ("961", "Women's Super League"),
+    ("970", "Women's Champions League")
   )
   def competitionName(season: Season): String = competitionNames.getOrElse(season.id, season.name)
 
@@ -57,8 +57,8 @@ object PA {
     "625",
     "635",
     "870",
-    "960",
     "961",
+    "970"
   )
 
   def filterCompetitions(competitions: List[Season]): List[Season] = {
