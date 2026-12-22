@@ -452,6 +452,26 @@ class PuzzlesPageController(
       )
     }
 
+  def renderImpostors(date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      renderPuzzlePageContent(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.ImpostorsSlug,
+        "Impostors",
+        date,
+      )
+    }
+
+  def renderImpostorsJson(date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      renderPuzzlePageContentJson(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.ImpostorsSlug,
+        "Impostors",
+        date,
+      )
+    }
+
   def renderColourConnect(variant: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
       if (PzlrGames.ColourConnectVariants.contains(variant))
@@ -620,4 +640,5 @@ object PuzzlesPageController {
   val FilmRevealSlug = "film-reveal"
   val OnTheBallSlug = "on-the-ball"
   val WordboxSlug = "wordbox"
+  val ImpostorsSlug = "impostors"
 }

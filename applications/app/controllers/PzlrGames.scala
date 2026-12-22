@@ -1,6 +1,6 @@
 package controllers
 
-/** The PZLR games (Wordbox and Colour Connect), gated by `PzlrGamesExperiment` until launch. */
+/** The PZLR games (Wordbox, Colour Connect and Impostors), gated by `PzlrGamesExperiment` until launch. */
 object PzlrGames {
 
   /** Puzzle page slug -> Puzzles API type. */
@@ -9,6 +9,7 @@ object PzlrGames {
     "colour-connect-easy" -> "COLOURCONNECT_EASY",
     "colour-connect-medium" -> "COLOURCONNECT_MEDIUM",
     "colour-connect-hard" -> "COLOURCONNECT_HARD",
+    "impostors" -> "IMPOSTORS_MEDIUM",
   )
 
   val Slugs: Set[String] = PuzzleTypesBySlug.keySet

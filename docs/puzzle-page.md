@@ -60,6 +60,7 @@ The PZLR games are behind `puzzles-pzlr-games` (see "PZLR games" below):
 | `/puzzles-and-games/logic-puzzles/colour-connect-easy/{date}`       | `renderColourConnect("easy", date)`       | `colour-connect-easy`   | Colour connect (easy)   |
 | `/puzzles-and-games/logic-puzzles/colour-connect-medium/{date}`     | `renderColourConnect("medium", date)`     | `colour-connect-medium` | Colour connect (medium) |
 | `/puzzles-and-games/logic-puzzles/colour-connect-hard/{date}`       | `renderColourConnect("hard", date)`       | `colour-connect-hard`   | Colour connect (hard)   |
+| `/puzzles-and-games/trivia-and-quizzes/impostors/{date}`            | `renderImpostors(date)`                   | `impostors`             | Impostors               |
 
 For all of them, frontend maps the slug to `puzzleType` and requests
 `GET /game?puzzleType=...&date=YYYY-MM-DD` using `Configuration.puzzlesApi.baseUrl`
@@ -174,7 +175,7 @@ Maxi archive page and calendar data responses must not be shared across experime
 
 ### PZLR games
 
-Wordbox and Colour connect (easy, medium and hard) require `puzzles-pzlr-games:variant` outside
+Wordbox, Colour connect (easy, medium and hard) and Impostors require `puzzles-pzlr-games:variant` outside
 local development. For internal testing, use `/ab-tests/opt-in/puzzles-pzlr-games:variant` on the
 environment being tested. Outside the variant, their dated pages and their `.json` return 404
 without calling the Puzzles API. Their slugs and API types live in `PzlrGames`.

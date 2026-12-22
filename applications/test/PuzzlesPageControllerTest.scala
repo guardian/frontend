@@ -1374,16 +1374,19 @@ import scala.concurrent.{ExecutionContext, Future}
 
   private def pzlrPage(c: PuzzlesPageController, slug: String, date: String, json: Boolean) =
     (slug, json) match {
-      case ("wordbox", false) => c.renderWordbox(date)
-      case ("wordbox", true)  => c.renderWordboxJson(date)
-      case (_, false)         => c.renderColourConnect(slug.stripPrefix("colour-connect-"), date)
-      case (_, true)          => c.renderColourConnectJson(slug.stripPrefix("colour-connect-"), date)
+      case ("wordbox", false)   => c.renderWordbox(date)
+      case ("wordbox", true)    => c.renderWordboxJson(date)
+      case ("impostors", false) => c.renderImpostors(date)
+      case ("impostors", true)  => c.renderImpostorsJson(date)
+      case (_, false)           => c.renderColourConnect(slug.stripPrefix("colour-connect-"), date)
+      case (_, true)            => c.renderColourConnectJson(slug.stripPrefix("colour-connect-"), date)
     }
 
   Seq(
     ("wordbox", "WORDBOX_MEDIUM", "Wordbox", "word-games"),
     ("colour-connect-easy", "COLOURCONNECT_EASY", "Colour connect (easy)", "logic-puzzles"),
     ("colour-connect-hard", "COLOURCONNECT_HARD", "Colour connect (hard)", "logic-puzzles"),
+    ("impostors", "IMPOSTORS_MEDIUM", "Impostors", "trivia-and-quizzes"),
   ).foreach { case (slug, puzzleType, title, group) =>
     val date = "2026-12-16"
     val path = s"/puzzles-and-games/$group/$slug/$date"

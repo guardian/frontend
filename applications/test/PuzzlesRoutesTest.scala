@@ -149,6 +149,11 @@ import org.scalatest.matchers.should.Matchers
     Seq(
       ("word-games/wordbox", routes.renderWordbox("2026-12-16"), routes.renderWordboxJson("2026-12-16")),
       (
+        "trivia-and-quizzes/impostors",
+        routes.renderImpostors("2026-12-16"),
+        routes.renderImpostorsJson("2026-12-16"),
+      ),
+      (
         "logic-puzzles/colour-connect-hard",
         routes.renderColourConnect("hard", "2026-12-16"),
         routes.renderColourConnectJson("hard", "2026-12-16"),
