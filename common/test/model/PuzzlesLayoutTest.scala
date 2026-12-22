@@ -387,10 +387,13 @@ class PuzzlesLayoutTest extends AnyFlatSpec with Matchers {
     layout.gameCommercialProperties("word-games").keySet shouldBe Set("AU")
   }
 
+  it should "accept trivia and quizzes game sponsorship" in {
+    withGameSponsorship(auSponsorship, "trivia-and-quizzes").validate[PuzzlesLayout].isSuccess shouldBe true
+  }
+
   it should "reject game sponsorship with an unknown group, edition or invalid URL" in {
     withGameSponsorship(auSponsorship, "unknown-game").validate[PuzzlesLayout] shouldBe a[JsError]
     withGameSponsorship(auSponsorship, "crosswords").validate[PuzzlesLayout] shouldBe a[JsError]
-    withGameSponsorship(auSponsorship, "trivia-and-quizzes").validate[PuzzlesLayout] shouldBe a[JsError]
     withGameSponsorship(auSponsorship.replace("\"AU\"", "\"XX\"")).validate[PuzzlesLayout] shouldBe a[JsError]
     withGameSponsorship(auSponsorship.replace("https://example.com/logo.png", "javascript:alert(1)"))
       .validate[PuzzlesLayout] shouldBe a[JsError]
