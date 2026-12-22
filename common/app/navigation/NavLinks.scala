@@ -180,6 +180,7 @@ object NavLinks {
   val theFilterUk = NavLink("The Filter", "/uk/thefilter")
   val theFilterUs = NavLink("The Filter", "/thefilter-us")
   val food = NavLink("Food", "/food")
+  val foodUs = NavLink("Food", "/us/food")
   val foodAu = NavLink("Food", "/au/food")
   val relationshipsAu = NavLink("Relationships", "/au/lifeandstyle/relationships")
   val loveAndSex = NavLink("Love & sex", "/lifeandstyle/love-and-sex")
@@ -591,7 +592,7 @@ object NavLinks {
       theFilterUs,
       usWellness,
       fashion,
-      food,
+      foodUs,
       recipes,
       loveAndSex,
       home,
@@ -801,6 +802,7 @@ object NavLinks {
     "sport/nrl",
     "music/classicalmusicandopera",
     "food",
+    "us/food",
     "tone/recipes",
     "lifeandstyle/health-and-wellbeing",
     "lifeandstyle/family",
