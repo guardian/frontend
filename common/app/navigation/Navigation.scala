@@ -156,7 +156,11 @@ object NavMenu {
       pillars: Seq[NavLink],
       otherLinks: Seq[NavLink],
   ): Option[NavLink] = {
-    def hasUrl(link: NavLink): Boolean = link.url == url
+    val navUrl =
+      if (edition == editions.Us && url == NavLinks.food.url) NavLinks.foodUs.url
+      else url
+
+    def hasUrl(link: NavLink): Boolean = link.url == navUrl
 
     find(pillars ++ otherLinks, hasUrl)
       .orElse(
