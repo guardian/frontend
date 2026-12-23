@@ -19,7 +19,6 @@ object NavLinks {
   val indigenousAustralia = NavLink("Indigenous Australia", "/australia-news/indigenous-australians")
   val usNews = NavLink("US news", "/us-news", longTitle = Some("US news"))
   val usPolitics = NavLink("US politics", "/us-news/us-politics")
-  val usMidterms = NavLink("Midterms 2026", "/us-news/us-midterm-elections-2026")
   val usImmigration = NavLink("US immigration", "/us-news/usimmigration")
 
   val education = {
@@ -180,6 +179,7 @@ object NavLinks {
   val theFilterUk = NavLink("The Filter", "/uk/thefilter")
   val theFilterUs = NavLink("The Filter", "/thefilter-us")
   val food = NavLink("Food", "/food")
+  val foodUs = NavLink("Food", "/us/food")
   val foodAu = NavLink("Food", "/au/food")
   val relationshipsAu = NavLink("Relationships", "/au/lifeandstyle/relationships")
   val loveAndSex = NavLink("Love & sex", "/lifeandstyle/love-and-sex")
@@ -314,7 +314,6 @@ object NavLinks {
     List(
       usNews,
       usPolitics,
-      usMidterms,
       world,
       climateCrisis,
       middleEast,
@@ -591,7 +590,7 @@ object NavLinks {
       theFilterUs,
       usWellness,
       fashion,
-      food,
+      foodUs,
       recipes,
       loveAndSex,
       home,
@@ -801,6 +800,7 @@ object NavLinks {
     "sport/nrl",
     "music/classicalmusicandopera",
     "food",
+    "us/food",
     "tone/recipes",
     "lifeandstyle/health-and-wellbeing",
     "lifeandstyle/family",
