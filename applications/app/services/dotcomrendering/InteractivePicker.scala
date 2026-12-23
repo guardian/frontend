@@ -7,7 +7,6 @@ import play.api.mvc.RequestHeader
 sealed trait RenderingTier
 object DotcomRendering extends RenderingTier
 object FrontendLegacy extends RenderingTier
-object USElectionTracker2020AmpPage extends RenderingTier
 object PressedInteractive extends RenderingTier
 
 object InteractivePicker {
