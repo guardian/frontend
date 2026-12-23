@@ -13,7 +13,7 @@ class AffiliateProductPriceCacheTest extends AnyFlatSpec with Matchers {
       """https://example.com/product-a,£,19.99
         |https://example.com/product-b,$,42.50""".stripMargin
 
-    AffiliateProductPriceCache.csvToMap(csv) shouldBe Map(
+    AffiliateProductPriceCache.csvToMap(csv.linesIterator) shouldBe Map(
       "https://example.com/product-a" -> AffiliateProductPrice("£", "19.99"),
       "https://example.com/product-b" -> AffiliateProductPrice("$", "42.50"),
     )
@@ -25,7 +25,7 @@ class AffiliateProductPriceCacheTest extends AnyFlatSpec with Matchers {
         |
         | https://example.com/product-b,$,42.50 """.stripMargin
 
-    AffiliateProductPriceCache.csvToMap(csv) shouldBe Map(
+    AffiliateProductPriceCache.csvToMap(csv.linesIterator) shouldBe Map(
       "https://example.com/product-a" -> AffiliateProductPrice("£", "19.99"),
       "https://example.com/product-b" -> AffiliateProductPrice("$", "42.50"),
     )

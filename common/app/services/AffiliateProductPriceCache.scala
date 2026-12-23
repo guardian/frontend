@@ -31,14 +31,14 @@ object AffiliateProductPriceCache extends GuLogging {
   private val latestProductPrices = new AtomicReference(Map.empty[String, AffiliateProductPrice])
   private val latestPricesCache: ETagCache[ObjectId, Map[String, AffiliateProductPrice]] = new ETagCache(
     S3ObjectFetching(S3Async, Bytes).thenParsing { bytes =>
-      Using.resource(Source.fromInputStream(bytes.asInputStream()))(source => csvToMap(source.mkString))
+      Using.resource(Source.fromInputStream(bytes.asInputStream()))(source => csvToMap(source.getLines()))
     },
     AlwaysWaitForRefreshedValue,
     _.maximumSize(1).expireAfterAccess(1.hour),
   )
 
-  def csvToMap(prices: String): Map[String, AffiliateProductPrice] =
-    prices.linesIterator
+  def csvToMap(prices: Iterator[String]): Map[String, AffiliateProductPrice] =
+    prices
       .map(_.trim)
       .filter(_.nonEmpty)
       .map(_.split(",", 3).map(_.trim))
@@ -54,13 +54,9 @@ object AffiliateProductPriceCache extends GuLogging {
       errorLoggingF("AffiliateProductPriceCache.populateLatestProductPrices") {
         latestPricesCache
           .get(objectId)
-          .map {
-            case Some(prices) =>
-              latestProductPrices.set(prices)
-              ()
-            case None =>
-              latestProductPrices.set(Map.empty)
-              ()
+          .map { pricesOpt =>
+            latestProductPrices.set(pricesOpt.getOrElse(Map.empty))
+            ()
           }
           .recover {
             case e: NoSuchKeyException if e.statusCode == 404 =>
