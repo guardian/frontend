@@ -26,6 +26,8 @@ import utils.AWSv2.S3Async
 
 object AffiliateProductPriceCache extends GuLogging {
 
+  implicit val ec: ExecutionContext = ExecutionContext.global
+
   private val latestProductPrices = new AtomicReference(Map.empty[String, AffiliateProductPrice])
   private val latestPricesCache: ETagCache[ObjectId, Map[String, AffiliateProductPrice]] = new ETagCache(
     S3ObjectFetching(S3Async, Bytes).thenParsing { bytes =>
@@ -52,9 +54,13 @@ object AffiliateProductPriceCache extends GuLogging {
       errorLoggingF("AffiliateProductPriceCache.populateLatestProductPrices") {
         latestPricesCache
           .get(objectId)
-          .map { prices =>
-            latestProductPrices.set(prices)
-            ()
+          .map {
+            case Some(prices) =>
+              latestProductPrices.set(prices)
+              ()
+            case None =>
+              latestProductPrices.set(Map.empty)
+              ()
           }
           .recover {
             case e: NoSuchKeyException if e.statusCode == 404 =>
