@@ -21,7 +21,7 @@ object Parser {
 
     Match(
       teams = parseTeams(lineupData \ "match" \ "team"),
-      innings = parseInnings(scorecardData \ "match" \ "innings"),
+      innings = parseInnings(scorecardData \ "match" \ "innings", matchDetail.totalDays),
       competitionName = competitionMatch.competitionName,
       stage = matchDetail.stage,
       venueName = matchDetail.venueName,
@@ -59,9 +59,10 @@ object Parser {
     def apply(dateTime: String): ZonedDateTime = ZonedDateTime.parse(dateTime, dateTimeParser)
   }
 
-  private def inningsDescription(inningsOrder: Int, battingTeam: String): String = {
-    // Construct a string consisting of the team name and an innings index.
-    if (inningsOrder == 1 || inningsOrder == 2) {
+  private def inningsDescription(totalDays: Int, inningsOrder: Int, battingTeam: String): String = {
+    if (totalDays == 1) {
+      s"$battingTeam's innings"
+    } else if (inningsOrder == 1 || inningsOrder == 2) {
       s"$battingTeam first innings"
     } else {
       s"$battingTeam second innings"
@@ -118,7 +119,7 @@ object Parser {
   private def getStatistic(statistics: NodeSeq, statistic: String): String =
     (statistics \ "statistic").find(node => (node \ "@type").text == statistic).map(_.text).getOrElse("")
 
-  private def parseInnings(innings: NodeSeq): List[Innings] =
+  private def parseInnings(innings: NodeSeq, totalDays: Int): List[Innings] =
     innings
       .map { singleInnings =>
         val inningsOrder = (singleInnings \ "@order").text.toInt
@@ -131,7 +132,7 @@ object Parser {
           overs = getStatistic(singleInnings, "overs"),
           declared = getStatistic(singleInnings, "declared") == "true",
           forfeited = getStatistic(singleInnings, "forefeited") == "true",
-          description = inningsDescription(inningsOrder, battingTeam),
+          description = inningsDescription(totalDays, inningsOrder, battingTeam),
           batters = parseInningsBatters(singleInnings \ "batting" \ "batter"),
           bowlers = parseInningsBowlers(singleInnings \ "bowling" \ "bowler"),
           fallOfWicket = parseInningsWickets(singleInnings \ "fallenWicket"),
