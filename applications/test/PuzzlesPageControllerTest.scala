@@ -11,6 +11,7 @@ import controllers.{
   PuzzlesAccessPolicy,
   PuzzlesPageController,
   PuzzlesProgressApi,
+  PzlrGames,
 }
 import model.dotcomrendering.{
   PuzzleContent,
@@ -1332,13 +1333,14 @@ import scala.concurrent.{ExecutionContext, Future}
         )
       val c = controller(successfulProvider, mock[DotcomRenderingService], gameApi = api)
       val action = slug match {
-        case "word-wheel"  => c.renderWordWheelJson(date.toString)
-        case "wordiply"    => c.renderWordiplyJson(date.toString)
-        case "film-reveal" => c.renderFilmRevealJson(date.toString)
-        case "on-the-ball" => c.renderOnTheBallJson(date.toString)
-        case _             => c.renderSudokuJson(slug.stripPrefix("sudoku-"), date.toString)
+        case "word-wheel"                           => c.renderWordWheelJson(date.toString)
+        case "wordiply"                             => c.renderWordiplyJson(date.toString)
+        case "film-reveal"                          => c.renderFilmRevealJson(date.toString)
+        case "on-the-ball"                          => c.renderOnTheBallJson(date.toString)
+        case pzlr if PzlrGames.Slugs.contains(pzlr) => pzlrPage(c, pzlr, date.toString, json = true)
+        case _                                      => c.renderSudokuJson(slug.stripPrefix("sudoku-"), date.toString)
       }
-      val result = action(request(s"/puzzles-and-games/test/$slug/$date.json"))
+      val result = action(request(s"/puzzles-and-games/test/$slug/$date.json", participations = pzlrVariant))
       status(result) shouldBe OK
       (contentAsJson(result) \ "instance" \ "gameUrl").as[String] shouldBe gameUrl
       verify(api).get(eqTo(puzzleType), eqTo(date), eqTo(None))(any[ExecutionContext])
@@ -1391,6 +1393,76 @@ import scala.concurrent.{ExecutionContext, Future}
     header("Access-Control-Allow-Methods", result) shouldBe Some("GET, OPTIONS")
     header("Access-Control-Allow-Headers", result).get should include("authorization")
     header("Cache-Control", result) shouldBe Some("private, no-store, no-cache")
+  }
+
+  private val pzlrVariant = "puzzles-pzlr-games:variant"
+
+  private def pzlrPage(c: PuzzlesPageController, slug: String, date: String, json: Boolean) =
+    (slug, json) match {
+      case ("wordbox", false)   => c.renderWordbox(date)
+      case ("wordbox", true)    => c.renderWordboxJson(date)
+      case ("impostors", false) => c.renderImpostors(date)
+      case ("impostors", true)  => c.renderImpostorsJson(date)
+      case (_, false)           => c.renderColourConnect(slug.stripPrefix("colour-connect-"), date)
+      case (_, true)            => c.renderColourConnectJson(slug.stripPrefix("colour-connect-"), date)
+    }
+
+  Seq(
+    ("wordbox", "WORDBOX_MEDIUM", "Wordbox", "word-games"),
+    ("colour-connect-easy", "COLOURCONNECT_EASY", "Colour connect (easy)", "logic-puzzles"),
+    ("colour-connect-hard", "COLOURCONNECT_HARD", "Colour connect (hard)", "logic-puzzles"),
+    ("impostors", "IMPOSTORS_MEDIUM", "Impostors", "trivia-and-quizzes"),
+  ).foreach { case (slug, puzzleType, title, group) =>
+    val date = "2026-12-16"
+    val path = s"/puzzles-and-games/$group/$slug/$date"
+
+    s"The PZLR $slug page" should "404, uncached, without looking up the game outside its test" in {
+      Seq("", "puzzles-pzlr-games:control", "puzzles-crosswords-maxi:variant").foreach { participation =>
+        Seq(false, true).foreach { json =>
+          val api = mock[PuzzlesGameApi]
+          val result =
+            pzlrPage(controller(successfulProvider, mock[DotcomRenderingService], gameApi = api), slug, date, json)(
+              request(if (json) s"$path.json" else path, participations = participation),
+            )
+          status(result) shouldBe NOT_FOUND
+          header("Surrogate-Control", result) should contain("no-store")
+          verifyNoInteractions(api)
+        }
+      }
+    }
+
+    it should "pass the API's URL and progress identity to DCR, uncached, in the variant" in {
+      val api = mock[PuzzlesGameApi]
+      val gameUrl = s"https://game.puzzlr.net/?game=pzlr-game&game-tenant=theguardian&game-level=level-$slug"
+      val publishDate = s"${date}T00:00:00Z"
+      when(api.get(eqTo(puzzleType), eqTo(LocalDate.parse(date)), eqTo(None))(any[ExecutionContext]))
+        .thenReturn(
+          Future.successful(Some(PuzzlesApiItem(s"pzlr-$slug", puzzleType, publishDate, 0, None, Some(gameUrl)))),
+        )
+      val provider = successfulProvider
+      val result = pzlrPage(controller(provider, mock[DotcomRenderingService], gameApi = api), slug, date, json = true)(
+        request(s"$path.json", participations = pzlrVariant),
+      )
+      status(result) shouldBe OK
+      header("Surrogate-Control", result) should contain("no-store")
+      val json = contentAsJson(result)
+      (json \ "slug").as[String] shouldBe slug
+      (json \ "instance" \ "title").as[String] shouldBe title
+      (json \ "instance" \ "gameUrl").as[String] shouldBe gameUrl
+      (json \ "instance" \ "progressIdentity" \ "puzzleId").as[String] shouldBe s"pzlr-$slug"
+      (json \ "instance" \ "progressIdentity" \ "puzzleType").as[String] shouldBe puzzleType
+      verify(provider).getGameCommercialProperties(eqTo(group))(any[ExecutionContext])
+    }
+
+    it should "render HTML via the existing puzzle page renderer in the variant" in {
+      val renderer = stubbedPuzzlePageRenderer()
+      val result = pzlrPage(controller(successfulProvider, renderer), slug, date, json = false)(
+        request(path, participations = pzlrVariant),
+      )
+      status(result) shouldBe OK
+      header("Surrogate-Control", result) should contain("no-store")
+      verify(renderer).getPuzzlePage(any[WSClient], any[JsValue])(any[RequestHeader])
+    }
   }
 
   "puzzleGame" should "forward the token and return the API URL without caching personalised data" in {
@@ -1454,6 +1526,21 @@ import scala.concurrent.{ExecutionContext, Future}
       header("Cache-Control", result) shouldBe Some("private, no-store, no-cache")
       verifyNoInteractions(api)
     }
+  }
+
+  it should "look up PZLR games without test participation, which the ajaxUrl domain never receives" in {
+    val date = "2026-12-17"
+    val api = mock[PuzzlesGameApi]
+    val gameUrl = "https://game.puzzlr.net/?game=wordbox&game-tenant=theguardian&game-level=level"
+    when(api.get(eqTo("WORDBOX_MEDIUM"), eqTo(LocalDate.parse(date)), eqTo(None))(any[ExecutionContext]))
+      .thenReturn(
+        Future.successful(Some(PuzzlesApiItem("pzlr-wordbox", "WORDBOX_MEDIUM", date, 0, None, Some(gameUrl)))),
+      )
+    val result = controller(successfulProvider, mock[DotcomRenderingService], gameApi = api)
+      .puzzleGame("wordbox", date)(request(s"/puzzles-and-games/game/wordbox/$date.json"))
+    status(result) shouldBe OK
+    (contentAsJson(result) \ "gameUrl").as[String] shouldBe gameUrl
+    header("Cache-Control", result) shouldBe Some("private, no-store, no-cache")
   }
 
   it should "return uncached missing-game, authentication and upstream errors" in {

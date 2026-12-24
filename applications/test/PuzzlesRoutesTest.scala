@@ -144,6 +144,27 @@ import org.scalatest.matchers.should.Matchers
     }
   }
 
+  it should "expose dated HTML and JSON endpoints for the PZLR games" in {
+    val routes = controllers.routes.PuzzlesPageController
+    Seq(
+      ("word-games/wordbox", routes.renderWordbox("2026-12-16"), routes.renderWordboxJson("2026-12-16")),
+      (
+        "trivia-and-quizzes/impostors",
+        routes.renderImpostors("2026-12-16"),
+        routes.renderImpostorsJson("2026-12-16"),
+      ),
+      (
+        "logic-puzzles/colour-connect-hard",
+        routes.renderColourConnect("hard", "2026-12-16"),
+        routes.renderColourConnectJson("hard", "2026-12-16"),
+      ),
+    ).foreach { case (path, html, json) =>
+      html.url shouldBe s"/puzzles-and-games/$path/2026-12-16"
+      json.url shouldBe s"/puzzles-and-games/$path/2026-12-16.json"
+      Seq(html, json).foreach(_.method shouldBe "GET")
+    }
+  }
+
   it should "not clash with, or reorder, the existing crossword routes" in {
     val crosswordRoute = controllers.routes.CrosswordPageController.crossword("cryptic", 26697)
 
