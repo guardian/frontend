@@ -133,7 +133,12 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
       Some("/puzzles-and-games/crosswords/sunday-quick/archive"),
     )
     layout.containers.find(_.id == "word-games").flatMap(_.content.archiveChoices).map(_.flatMap(_.url)) shouldBe
-      Some(Seq("/puzzles-and-games/word-games/word-wheel/archive"))
+      Some(
+        Seq(
+          "/puzzles-and-games/word-games/word-wheel/archive",
+          "/puzzles-and-games/word-games/wordiply/archive",
+        ),
+      )
     layout.containers.find(_.id == "logic-puzzles").flatMap(_.content.archiveChoices).map(_.flatMap(_.url)) shouldBe
       Some(
         Seq(

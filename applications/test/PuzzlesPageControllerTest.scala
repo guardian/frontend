@@ -703,7 +703,7 @@ import scala.concurrent.{ExecutionContext, Future}
               "primary",
               slug = Some("word-games/word-wheel"),
             ),
-            PuzzleItem("wordiply", "Wordiply", "wordiply", "all", "primary", slug = Some("word-games/wordiply")),
+            PuzzleItem("no-archive", "No archive", "no-archive", "all", "primary", slug = Some("word-games/no-archive")),
           ),
         ),
         Nil,
@@ -714,8 +714,8 @@ import scala.concurrent.{ExecutionContext, Future}
       .thenReturn(Future.successful(layout.copy(containers = Seq(wordGames))))
     val renderer = mock[DotcomRenderingService]
 
-    val withoutArchive = controller(provider, renderer).renderArchiveForPuzzle("word-games", "wordiply")(
-      request("/puzzles-and-games/word-games/wordiply/archive"),
+    val withoutArchive = controller(provider, renderer).renderArchiveForPuzzle("word-games", "no-archive")(
+      request("/puzzles-and-games/word-games/no-archive/archive"),
     )
     status(withoutArchive) shouldBe FOUND
     redirectLocation(withoutArchive) shouldBe Some("/puzzles-and-games/word-games/archive")

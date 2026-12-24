@@ -35,6 +35,14 @@ import play.api.libs.json.Json
     "primary",
     slug = Some("word-games/wordiply"),
   )
+  private val withoutArchive = PuzzleItem(
+    "no-archive",
+    "No archive",
+    "no-archive",
+    "all",
+    "primary",
+    slug = Some("word-games/no-archive"),
+  )
   private val trivia = Seq("film-reveal" -> "Film reveal", "on-the-ball" -> "On the ball").map { case (slug, title) =>
     PuzzleItem(slug, title, slug, "all", "primary", slug = Some(s"trivia-and-quizzes/$slug"))
   }
@@ -52,7 +60,7 @@ import play.api.libs.json.Json
         "word-games",
         "Word games",
         Some("standard"),
-        PuzzleContent(Seq(Seq(wordWheel, wordiply)), Nil),
+        PuzzleContent(Seq(Seq(wordWheel, wordiply, withoutArchive)), Nil),
       ),
     ),
   )
@@ -78,6 +86,7 @@ import play.api.libs.json.Json
     ("sudoku", "hard", "2025-05-07"),
     ("sudoku", "killer", "2025-05-07"),
     ("word-wheel", "all", "2025-05-07"),
+    ("wordiply", "all", "2022-12-22"),
     ("on-the-ball", "all", "2025-10-01"),
     ("film-reveal", "all", "2025-10-07"),
   ).foreach { case (puzzleType, set, startDate) =>
@@ -110,6 +119,7 @@ import play.api.libs.json.Json
 
   it should "know puzzles the layout lists, with or without an archive, and no others" in {
     PuzzlesArchiveBuilder.isKnownPuzzle(layout, "word-games", "wordiply") should be(true)
+    PuzzlesArchiveBuilder.isKnownPuzzle(layout, "word-games", "no-archive") should be(true)
     PuzzlesArchiveBuilder.isKnownPuzzle(layout, "word-games", "word-wheel") should be(true)
     PuzzlesArchiveBuilder.isKnownPuzzle(layout, "word-games", "not-a-puzzle") should be(false)
     PuzzlesArchiveBuilder.isKnownPuzzle(layout, "logic-puzzles", "wordiply") should be(false)
@@ -117,8 +127,9 @@ import play.api.libs.json.Json
   }
 
   it should "keep puzzles without an archive out of the archive paths" in {
+    PuzzlesArchiveBuilder.archivePaths(layout) should contain("/puzzles-and-games/word-games/wordiply/archive")
     PuzzlesArchiveBuilder.archivePaths(layout) should not contain
-      "/puzzles-and-games/word-games/wordiply/archive"
+      "/puzzles-and-games/word-games/no-archive/archive"
     PuzzlesArchiveBuilder.categoryArchivePath("word-games") should be("/puzzles-and-games/word-games/archive")
   }
 
@@ -232,7 +243,7 @@ import play.api.libs.json.Json
   it should "exclude puzzles without an archive from the archive selector" in {
     val selection = PuzzlesArchiveBuilder.select(layout, "word-games", None).get
 
-    selection.puzzles.map(_.id) should be(Seq("word-wheel"))
+    selection.puzzles.map(_.id) should be(Seq("word-wheel", "wordiply"))
   }
 
   it should "look up recommendations by the selected puzzle" in {
