@@ -6,4 +6,4 @@ on:
     types: [opened, labeled, unlabeled, synchronize, reopened, edited]
 jobs:
   require-label:
-    uses: guardian/.github/.github/workflows/require-label.yaml@3522b599ee9e7d77089f505fed04f084c8b5fac2 #  v3.1.2
+    uses: guardian/.github/.github/workflows/require-label.yaml@4fe9ef6aa1b38123fbb1b83136b72973cc994a35 #  v3.2.0
