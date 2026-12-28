@@ -396,11 +396,7 @@ class GuardianConfiguration extends GuLogging {
       configuration.getStringProperty("id.digitalpack.url").getOrElse("https://subscribe.theguardian.com")
     lazy val contributeUrl =
       configuration.getStringProperty("id.contribute.url").getOrElse("https://contribute.theguardian.com")
-    lazy val membersDataApiUrl =
-      configuration.getStringProperty("id.members-data-api.url").getOrElse("https://members-data-api.theguardian.com")
     lazy val stripePublicToken = configuration.getStringProperty("id.membership.stripePublicToken").getOrElse("")
-    lazy val accountDeletionApiKey = configuration.getStringProperty("id.accountDeletion.apiKey").getOrElse("")
-    lazy val accountDeletionApiRoot = configuration.getStringProperty("id.accountDeletion.apiRoot").getOrElse("")
   }
 
   object images {
@@ -470,19 +466,6 @@ class GuardianConfiguration extends GuLogging {
     lazy val frontendAssetsMap = configuration.getStringProperty("discussion.frontend.assetsMap")
     lazy val frontendAssetsMapRefreshInterval = 5.seconds
     lazy val frontendAssetsVersion = "v1.6.0"
-  }
-
-  object readerRevenue {
-    private lazy val readerRevenueRoot = {
-      configuration.getStringProperty(
-        "readerRevenue.s3.root",
-      ) getOrElse s"${environment.stage.toUpperCase}/reader-revenue"
-    }
-
-    lazy val contributionsPath = "/contributions-banner-deploy-log"
-    lazy val subscriptionsPath = "/subscriptions-banner-deploy-log"
-    lazy val contributionsBannerDeployLogKey = s"$readerRevenueRoot$contributionsPath"
-    lazy val subscriptionsBannerDeployLogKey = s"$readerRevenueRoot$subscriptionsPath"
   }
 
   object commercial {

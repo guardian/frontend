@@ -45,7 +45,6 @@ trait IdentityServices extends IdentityConfigurationComponents with IdApiCompone
     IdentityCookieService.fromKeyPair(identityKeys.publicDsaKey, None)
   lazy val torNodeLoggingIdRequestParser = wire[TorNodeLoggingIdRequestParser]
   lazy val emailService = wire[NewsletterService]
-  lazy val mdapiService = wire[MembersDataApiService]
   lazy val discussionApiService = wire[DiscussionApiService]
   lazy val discussionClient = wire[DiscussionClient]
   lazy val newsletterApi = wire[NewsletterApi]

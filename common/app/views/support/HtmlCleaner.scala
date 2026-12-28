@@ -218,14 +218,6 @@ object VideoEncodingUrlCleaner extends HttpsUrl {
   def apply(url: String): String = ensureHttps(url.filter(_ != '\n'))
 }
 
-object AmpSrcCleaner extends HttpsUrl {
-  def apply(videoSrc: String): String = {
-    // All media sources need to start with https for AMP.
-    // Temporary code until all media urls returned from CAPI are https
-    ensureHttps(videoSrc)
-  }
-}
-
 case class InBodyLinkCleaner(dataLinkName: String)(implicit val edition: Edition, implicit val request: RequestHeader)
     extends HtmlCleaner {
   def clean(body: Document)(implicit request: RequestHeader): Document = {
