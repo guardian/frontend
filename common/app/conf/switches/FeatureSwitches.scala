@@ -628,6 +628,28 @@ trait FeatureSwitches {
     highImpact = false,
   )
 
+  val AffiliateStrikethroughUk = Switch(
+    SwitchGroup.Feature,
+    "affiliate-strikethrough-uk",
+    "Enable live-price strikethrough on UK Filter articles",
+    owners = Seq(Owner.withEmail("thefilter.dev@guardian.co.uk")),
+    sellByDate = never,
+    safeState = Off,
+    exposeClientSide = true,
+    highImpact = false,
+  )
+
+  val AffiliateStrikethroughUs = Switch(
+    SwitchGroup.Feature,
+    "affiliate-strikethrough-us",
+    "Enable live-price strikethrough on US Filter articles",
+    owners = Seq(Owner.withEmail("thefilter.dev@guardian.co.uk")),
+    sellByDate = never,
+    safeState = On,
+    exposeClientSide = true,
+    highImpact = false,
+  )
+
   val AffiliateLinks = Switch(
     group = SwitchGroup.Feature,
     name = "affiliate-links",

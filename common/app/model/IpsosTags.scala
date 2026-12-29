@@ -35,6 +35,7 @@ object IpsosTags {
     "film" -> "film",
     "au/film" -> "film",
     "food" -> "food",
+    "us/food" -> "food",
     "au/food" -> "food",
     "football" -> "football",
     "games" -> "games",

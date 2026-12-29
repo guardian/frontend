@@ -1,6 +1,6 @@
 package test
 
-import ab.{ABTestsTest, PuzzlesHubV3ExperimentTest}
+import ab.{ABTestsTest, PuzzlesHubV3ExperimentTest, PzlrGamesExperimentTest}
 import conf.CachedHealthCheckTest
 import conf.audio.FlagshipFrontContainerSpec
 import http.ABTestingFilterTest
@@ -13,6 +13,7 @@ class CommonTestSuite
     extends Suites(
       new ABTestsTest,
       new PuzzlesHubV3ExperimentTest,
+      new PzlrGamesExperimentTest,
       new ABTestingFilterTest,
       new CachedHealthCheckTest,
       new NavigationTest,

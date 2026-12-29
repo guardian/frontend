@@ -1,6 +1,6 @@
 package controllers
 
-import ab.PuzzlesHubV3Experiment
+import ab.{PuzzlesHubV3Experiment, PzlrGamesExperiment}
 import common.ImplicitControllerExecutionContext
 import implicits.{HtmlFormat, JsonFormat}
 import implicits.Requests.RichRequestHeader
@@ -42,6 +42,12 @@ class PuzzlesPageController(
 
   private def isMaxiArchive(category: String, puzzle: String): Boolean =
     category == "crosswords" && Set("maxi", "archive-maxi", "crossword-maxi").contains(puzzle)
+
+  private def isPzlrGame(slug: String): Boolean = PzlrGames.Slugs.contains(slug)
+
+  /** PZLR responses depend on the reader's test group, so the CDN must not share them between groups. */
+  private def noStorePzlrGame(result: Result): Result =
+    NoCache(result).withHeaders("Surrogate-Control" -> "no-store")
 
   def renderPuzzles(): Action[AnyContent] =
     Action.async { implicit request =>
@@ -96,7 +102,11 @@ class PuzzlesPageController(
     TinyResponse.noContent(Some("GET, OPTIONS"))
   }
 
-  /** Look up the selected game with the reader's token. Personalised results must never be cached. */
+  /** Look up the selected game with the reader's token. Personalised results must never be cached.
+    *
+    * Not gated by experiments: DCR calls it on `ajaxUrl`, another domain, which doesn't receive the reader's test
+    * participation. Gated games are hidden by their pages instead.
+    */
   def puzzleGame(slug: String, date: String): Action[AnyContent] =
     Action.async { implicit request =>
       val crosswordType =
@@ -412,6 +422,65 @@ class PuzzlesPageController(
       redirectToArchive(PuzzlesPageController.TriviaAndQuizzesGroup, PuzzlesPageController.OnTheBallSlug)
     }
 
+  def renderWordbox(date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      renderPuzzlePageContent(PuzzlesPageController.WordGamesGroup, PuzzlesPageController.WordboxSlug, "Wordbox", date)
+    }
+
+  def renderWordboxJson(date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      renderPuzzlePageContentJson(
+        PuzzlesPageController.WordGamesGroup,
+        PuzzlesPageController.WordboxSlug,
+        "Wordbox",
+        date,
+      )
+    }
+
+  def renderImpostors(date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      renderPuzzlePageContent(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.ImpostorsSlug,
+        "Impostors",
+        date,
+      )
+    }
+
+  def renderImpostorsJson(date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      renderPuzzlePageContentJson(
+        PuzzlesPageController.TriviaAndQuizzesGroup,
+        PuzzlesPageController.ImpostorsSlug,
+        "Impostors",
+        date,
+      )
+    }
+
+  def renderColourConnect(variant: String, date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      if (PzlrGames.ColourConnectVariants.contains(variant))
+        renderPuzzlePageContent(
+          PuzzlesPageController.LogicPuzzlesGroup,
+          s"colour-connect-$variant",
+          PzlrGames.colourConnectTitle(variant),
+          date,
+        )
+      else notFound
+    }
+
+  def renderColourConnectJson(variant: String, date: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      if (PzlrGames.ColourConnectVariants.contains(variant))
+        renderPuzzlePageContentJson(
+          PuzzlesPageController.LogicPuzzlesGroup,
+          s"colour-connect-$variant",
+          PzlrGames.colourConnectTitle(variant),
+          date,
+        )
+      else notFound
+    }
+
   /** Temporary (302) redirect to `group`'s archive page, filtered to `slug`. */
   private def redirectToArchive(group: String, slug: String)(implicit request: RequestHeader): Future[Result] =
     Future.successful(
@@ -446,6 +515,13 @@ class PuzzlesPageController(
     }
 
   private def withPuzzlePageData(group: String, slug: String, webTitle: String, date: String)(
+      render: DotcomPuzzlePageRenderingDataModel => Future[Result],
+  )(implicit request: RequestHeader): Future[Result] =
+    if (!isPzlrGame(slug)) withPuzzlePageDataFor(group, slug, webTitle, date)(render)
+    else if (!PzlrGamesExperiment.isEnabled) notFound.map(noStorePzlrGame)
+    else withPuzzlePageDataFor(group, slug, webTitle, date)(render).map(noStorePzlrGame)
+
+  private def withPuzzlePageDataFor(group: String, slug: String, webTitle: String, date: String)(
       render: DotcomPuzzlePageRenderingDataModel => Future[Result],
   )(implicit request: RequestHeader): Future[Result] = {
     val selection = for {
@@ -504,7 +580,7 @@ object PuzzlesPageController {
     "wordiply" -> "WORDIPLY",
     "film-reveal" -> "FILMREVEAL",
     "on-the-ball" -> "ONTHEBALL",
-  )
+  ) ++ PzlrGames.PuzzleTypesBySlug
 
   val ProgressPuzzleTypes: Seq[String] = Seq(
     "CROSSWORD_GENIUS",
@@ -548,4 +624,6 @@ object PuzzlesPageController {
   val WordiplySlug = "wordiply"
   val FilmRevealSlug = "film-reveal"
   val OnTheBallSlug = "on-the-ball"
+  val WordboxSlug = "wordbox"
+  val ImpostorsSlug = "impostors"
 }

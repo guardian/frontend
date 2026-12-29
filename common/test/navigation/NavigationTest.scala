@@ -196,24 +196,46 @@ import test.{ConfiguredTestSuite, WithMaterializer, WithTestContentApiClient, Wi
     subnav shouldBe Some(ParentSubnav(legacyCrosswords, legacyCrosswords.children))
   }
 
-  "On a food article, the pillar" should "be lifeStyle, and food should be highlighted" in {
-    val edition = Uk
-    val url = "/lifeandstyle/2018/aug/01/can-you-learn-to-cook-like-a-chef-by-watching-youtube"
-    val response = testContentApiClient.getResponse(
-      testContentApiClient.item(url, edition),
-    )
-
-    whenReady(response) { item: ItemResponse =>
-      item.content.map { apiContent =>
-        val page = TestPage(Content(apiContent))
+  Seq(
+    (Us, foodUs, usLifestylePillar),
+    (Uk, food, ukLifestylePillar),
+  ).foreach { case (edition, foodLink, lifestylePillar) =>
+    s"On the food front in the ${edition.id} edition, the navigation" should
+      "highlight Food and show the edition's Lifestyle subnav" in {
+        val page = new Page {
+          override val metadata = MetaData.make(
+            id = foodLink.url.stripPrefix("/"),
+            section = None,
+            webTitle = "Food",
+            isFront = true,
+          )
+        }
         val menu = NavMenu(page, edition)
-        val currentNavLink = menu.currentNavLink
-        val pillar = menu.currentPillar
 
-        currentNavLink.map(_ should be(food))
-        pillar.map(_ should be(ukLifestylePillar))
+        menu.currentNavLink should contain(foodLink)
+        menu.currentPillar should contain(lifestylePillar)
+        menu.subNavSections should contain(FlatSubnav(lifestylePillar.children))
       }
-    }
+
+    s"On a food article in the ${edition.id} edition, the navigation" should
+      "highlight Food and show the edition's Lifestyle subnav" in {
+        val url = "/lifeandstyle/2018/aug/01/can-you-learn-to-cook-like-a-chef-by-watching-youtube"
+        val response = testContentApiClient.getResponse(
+          testContentApiClient.item(url, Uk),
+        )
+
+        whenReady(response) { item: ItemResponse =>
+          item.content shouldBe defined
+          item.content.foreach { apiContent =>
+            val page = TestPage(Content(apiContent))
+            val menu = NavMenu(page, edition)
+
+            menu.currentNavLink should contain(foodLink)
+            menu.currentPillar should contain(lifestylePillar)
+            menu.subNavSections should contain(FlatSubnav(lifestylePillar.children))
+          }
+        }
+      }
   }
 
   "On an au immigration article, the pillar" should "be News, and immigration should be highlighted" in {

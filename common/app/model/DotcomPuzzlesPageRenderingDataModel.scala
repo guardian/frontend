@@ -107,7 +107,11 @@ object DotcomPuzzlesPageRenderingDataModel {
       archive: PuzzlesArchive,
       request: RequestHeader,
   ): DotcomPuzzlesPageRenderingDataModel =
-    apply(page, layout, request).copy(archive = Some(archive), commercialProperties = pageCommercialProperties(page))
+    apply(page, layout, request).copy(
+      archive = Some(archive),
+      // Archives take the sponsor of their category's section on the hub, not of its game pages.
+      commercialProperties = pageCommercialProperties(page) ++ layout.containerCommercialProperties(archive.category),
+    )
 
   private def pageCommercialProperties(page: SimplePage): Map[String, EditionCommercialProperties] =
     page.metadata.commercial
