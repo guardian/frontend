@@ -1,7 +1,7 @@
 package controllers
 
 import jobs.FilterSiteMapJob
-import model.Cached
+import model.{Cached, NoCache}
 import model.Cached.RevalidatableResult
 import play.api.mvc.{Action, AnyContent, BaseController, ControllerComponents, RequestHeader, Result}
 import services.FilterSiteMap
@@ -20,11 +20,11 @@ class FilterSiteMapController(
   def renderRegion(region: String): Action[AnyContent] =
     Action { implicit request =>
       FilterSiteMap.regionFor(region) match {
-        case None               => NotFound
+        case None               => NoCache(NotFound)
         case Some(filterRegion) =>
           filterSiteMapJob.siteMaps() match {
             case None           => ServiceUnavailable
-            case Some(sitemaps) => sitemaps.get(filterRegion).map(cached) getOrElse NotFound
+            case Some(sitemaps) => sitemaps.get(filterRegion).map(cached) getOrElse NoCache(NotFound)
           }
       }
     }

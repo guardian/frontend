@@ -79,7 +79,9 @@ class FilterSiteMapJobTest extends AnyFlatSpec with Matchers with MockitoSugar w
 
     indexLocations(controller) should be(Seq("https://www.theguardian.com/sitemaps/thefilter-uk.xml"))
     status(controller.renderRegion("uk")(request)) should be(OK)
-    status(controller.renderRegion("us")(request)) should be(NOT_FOUND)
+    val us = controller.renderRegion("us")(request)
+    status(us) should be(NOT_FOUND)
+    header(CACHE_CONTROL, us).get should include("no-cache")
   }
 
   it should "treat every region being empty as a failure and keep the last good result" in {
