@@ -126,7 +126,24 @@ class FilterSiteMapTest extends AnyFlatSpec with Matchers with MockitoSugar with
     )
 
     (sitemaps(Uk) \ "url" \ "loc").map(_.text) should be(Seq(article("valid").webUrl))
-    (sitemaps(Us) \ "url") should be(empty)
+    sitemaps.keySet should be(Set(Uk))
+  }
+
+  it should "leave out every region when there are no valid URLs" in {
+    FilterSiteMap.buildSitemaps(Seq(article("untagged").copy(tags = Nil))) should be(empty)
+  }
+
+  "FilterSiteMap.index" should "list only published regions with www.theguardian.com links" in {
+    val locations = (FilterSiteMap.index(Seq(Us, Uk)) \ "sitemap" \ "loc").map(_.text)
+    locations should be(
+      Seq(
+        "https://www.theguardian.com/sitemaps/thefilter-uk.xml",
+        "https://www.theguardian.com/sitemaps/thefilter-us.xml",
+      ),
+    )
+    (FilterSiteMap.index(Seq(Uk)) \ "sitemap" \ "loc").map(_.text) should be(
+      Seq("https://www.theguardian.com/sitemaps/thefilter-uk.xml"),
+    )
   }
 
   it should "accept 50000 URLs but fail rather than truncate 50001" in {
@@ -160,6 +177,42 @@ class FilterSiteMapTest extends AnyFlatSpec with Matchers with MockitoSugar with
     verify(capi, org.mockito.Mockito.times(2)).getResponse(any[SearchQuery])
     verify(capi).getResponse(matchingQuery(query.ids("first,second")))
     verify(capi).getResponse(matchingQuery(query.ids("first,second").page(2)))
+  }
+
+  it should "make no automatic query when only manual IDs are set" in {
+    val capi = client()
+    val capiResponse = response(Seq(article("manual")))
+    when(capi.getResponse(any[SearchQuery])).thenReturn(Future.successful(capiResponse))
+    Await.result(new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("manual"), None)), 5.seconds)
+
+    verify(capi, org.mockito.Mockito.times(1)).getResponse(any[SearchQuery])
+    verify(capi).getResponse(matchingQuery(query.ids("manual")))
+  }
+
+  it should "strip a leading slash from manual IDs" in {
+    val capi = client()
+    val capiResponse = response(Seq(article("thefilter/a")))
+    when(capi.getResponse(any[SearchQuery])).thenReturn(Future.successful(capiResponse))
+    Await.result(
+      new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("/thefilter/a"), None)),
+      5.seconds,
+    )
+
+    verify(capi).getResponse(matchingQuery(query.ids("thefilter/a")))
+  }
+
+  it should "publish the returned articles when a manual ID is missing from CAPI" in {
+    val capi = client()
+    val capiResponse = response(Seq(article("found")))
+    when(capi.getResponse(any[SearchQuery])).thenReturn(Future.successful(capiResponse))
+    val sitemap = Await
+      .result(
+        new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("found", "missing"), None)),
+        5.seconds,
+      )
+      .get
+
+    (sitemap(Uk) \ "url" \ "loc").map(_.text) should be(Seq(article("found").webUrl))
   }
 
   it should "union manual articles with automatic articles at or after the exact cutoff without duplicates" in {

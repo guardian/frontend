@@ -39,11 +39,20 @@ class FilterSiteMap(contentApiClient: ContentApiClient) extends GuLogging {
     }
   }
 
-  private def fetchManualArticles(ids: Seq[String])(implicit
+  private def fetchManualArticles(configuredIds: Seq[String])(implicit
       executionContext: ExecutionContext,
-  ): Future[Seq[CapiContent]] =
-    if (ids.nonEmpty) fetchAllPages(query.ids(ids.mkString(",")))
-    else Future.successful(Nil)
+  ): Future[Seq[CapiContent]] = {
+    val ids = configuredIds.map(_.stripPrefix("/")).filter(_.nonEmpty).distinct
+    if (ids.nonEmpty) {
+      fetchAllPages(query.ids(ids.mkString(","))).map { contents =>
+        val missing = ids.diff(contents.map(_.id))
+        if (missing.nonEmpty) {
+          log.warn(s"Filter sitemap manual IDs not returned by CAPI: ${missing.mkString(", ")}")
+        }
+        contents
+      }
+    } else Future.successful(Nil)
+  }
 
   private def fetchAutomaticArticles(cutoff: OffsetDateTime)(implicit
       executionContext: ExecutionContext,
@@ -108,11 +117,16 @@ object FilterSiteMap extends GuLogging {
   private val maxBytes = 50 * 1024 * 1024
 
   // Kept as an index of one sitemap per region so Search Console reports UK and US indexing separately
-  val index: Elem =
+  def index(publishedRegions: Seq[Region]): Elem =
     <sitemapindex xmlns={sitemapNamespace}>
-      {regions.map(region => <sitemap><loc>{s"${Configuration.site.host}${region.path}"}</loc></sitemap>)}
+      {
+      regions
+        .filter(publishedRegions.contains)
+        .map(region => <sitemap><loc>{s"https://www.theguardian.com${region.path}"}</loc></sitemap>)
+    }
     </sitemapindex>
 
+  // Regions with no valid URLs are left out so an empty sitemap is never published
   private[services] def buildSitemaps(contents: Seq[CapiContent]): Map[Region, NodeSeq] = {
     val urlsByRegion = contents
       .distinctBy(_.id)
@@ -136,10 +150,12 @@ object FilterSiteMap extends GuLogging {
       }
       .groupMap(_._1)(_._2)
 
-    regions.map { region =>
-      val xml = UrlSet(urlsByRegion.getOrElse(region, Nil)).xml()
-      requireWithinSitemapLimits(region, xml)
-      region -> xml
+    regions.flatMap { region =>
+      urlsByRegion.get(region).filter(_.nonEmpty).map { urls =>
+        val xml = UrlSet(urls).xml()
+        requireWithinSitemapLimits(region, xml)
+        region -> xml
+      }
     }.toMap
   }
 

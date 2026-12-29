@@ -4,8 +4,8 @@ import common.ImplicitControllerExecutionContext
 import jobs.SiteMapJob
 import model.{Cached, NoCache}
 import model.Cached.RevalidatableResult
-import play.api.mvc.{Action, AnyContent, BaseController, ControllerComponents, RequestHeader, Result}
-import services.{FilterSiteMap, PuzzlesSiteMap}
+import play.api.mvc.{Action, AnyContent, BaseController, ControllerComponents}
+import services.PuzzlesSiteMap
 
 import scala.concurrent.Future
 
@@ -43,24 +43,5 @@ class SiteMapController(
           RevalidatableResult(Ok(sitemap.video).as("text/xml; charset=utf-8"), sitemap.video)
         }
       } getOrElse ServiceUnavailable
-    }
-
-  def renderFilterSiteMapIndex(): Action[AnyContent] =
-    Action { implicit request =>
-      siteMapJob.filterSiteMapIndex().map(cachedFilterSitemap) getOrElse ServiceUnavailable
-    }
-
-  def renderFilterSiteMap(region: String): Action[AnyContent] =
-    Action { implicit request =>
-      FilterSiteMap.regionFor(region) match {
-        case None               => NotFound
-        case Some(filterRegion) =>
-          siteMapJob.filterSiteMap(filterRegion).map(cachedFilterSitemap) getOrElse ServiceUnavailable
-      }
-    }
-
-  private def cachedFilterSitemap(sitemap: xml.NodeSeq)(implicit request: RequestHeader): Result =
-    Cached(60) {
-      RevalidatableResult(Ok(sitemap).as("text/xml; charset=utf-8"), sitemap)
     }
 }

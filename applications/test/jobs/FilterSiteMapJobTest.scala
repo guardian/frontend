@@ -1,7 +1,6 @@
 package jobs
 
-import contentapi.ContentApiClient
-import controllers.SiteMapController
+import controllers.FilterSiteMapController
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.when
 import org.scalatest.flatspec.AnyFlatSpec
@@ -15,53 +14,81 @@ import test.WithTestExecutionContext
 
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.concurrent.duration._
-import scala.xml.NodeSeq
+import scala.xml.{NodeSeq, XML}
 
 class FilterSiteMapJobTest extends AnyFlatSpec with Matchers with MockitoSugar with WithTestExecutionContext {
-  "Filter sitemap refresh" should "serve 503 before success and retain both regions and the index after failure" in {
+  private val xml = <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>
+  private val request = FakeRequest()
+
+  private def setup(results: Future[Option[Map[Region, NodeSeq]]]*): (FilterSiteMapJob, FilterSiteMapController) = {
     val service = mock[FilterSiteMap]
-    val xml = <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>
-    val sitemaps: Map[Region, NodeSeq] = Map(Uk -> xml, Us -> xml)
+    when(service.buildLatestSitemaps()(any[ExecutionContext])).thenReturn(results.head, results.tail: _*)
+    val job = new FilterSiteMapJob(service)
+    (job, new FilterSiteMapController(job, stubControllerComponents()))
+  }
+
+  private def indexLocations(controller: FilterSiteMapController): Seq[String] =
+    (XML.loadString(contentAsString(controller.renderIndex()(request))) \ "sitemap" \ "loc").map(_.text)
+
+  "Filter sitemap refresh" should "serve 503 before success and retain both regions and the index after failure" in {
     val failure = new RuntimeException("CAPI unavailable")
-    when(service.buildLatestSitemaps()(any[ExecutionContext])).thenReturn(
+    val (job, controller) = setup(
       Future.successful(None),
-      Future.successful(Some(sitemaps)),
+      Future.successful(Some(Map(Uk -> xml, Us -> xml))),
       Future.successful(None),
       Future.failed(failure),
     )
-    val job = new SiteMapJob(mock[ContentApiClient], service)
-    val controller = new SiteMapController(job, stubControllerComponents())
-    val request = FakeRequest()
 
-    status(controller.renderFilterSiteMapIndex()(request)) should be(SERVICE_UNAVAILABLE)
-    status(controller.renderFilterSiteMap("uk")(request)) should be(SERVICE_UNAVAILABLE)
-    status(controller.renderFilterSiteMap("us")(request)) should be(SERVICE_UNAVAILABLE)
+    Await.result(job.update(), 5.seconds)
+    job.index() should be(None)
+    job.siteMaps() should be(None)
 
-    Await.result(job.updateFilter(), 5.seconds)
-    job.filterSiteMapIndex() should be(None)
-    job.filterSiteMap(Uk) should be(None)
-    job.filterSiteMap(Us) should be(None)
-
-    Await.result(job.updateFilter(), 5.seconds)
-    val index = controller.renderFilterSiteMapIndex()(request)
+    Await.result(job.update(), 5.seconds)
+    val index = controller.renderIndex()(request)
     status(index) should be(OK)
-    (scala.xml.XML.loadString(contentAsString(index)) \ "sitemap" \ "loc").size should be(2)
+    indexLocations(controller).size should be(2)
     header(CACHE_CONTROL, index).get should include("max-age=60")
     for (region <- Seq(Uk, Us)) {
-      val result = controller.renderFilterSiteMap(region.id)(request)
+      val result = controller.renderRegion(region.id)(request)
       status(result) should be(OK)
       header(CACHE_CONTROL, result).get should include("max-age=60")
     }
 
-    Await.result(job.updateFilter(), 5.seconds)
-    job.filterSiteMap(Uk) should be(Some(xml))
-    job.filterSiteMap(Us) should be(Some(xml))
-    status(controller.renderFilterSiteMapIndex()(request)) should be(OK)
+    Await.result(job.update(), 5.seconds)
+    job.siteMaps() should be(Some(Map(Uk -> xml, Us -> xml)))
+    status(controller.renderIndex()(request)) should be(OK)
 
-    intercept[RuntimeException](Await.result(job.updateFilter(), 5.seconds)) should be(failure)
-    job.filterSiteMap(Uk) should be(Some(xml))
-    job.filterSiteMap(Us) should be(Some(xml))
-    status(controller.renderFilterSiteMapIndex()(request)) should be(OK)
-    status(controller.renderFilterSiteMap("unknown")(request)) should be(NOT_FOUND)
+    intercept[RuntimeException](Await.result(job.update(), 5.seconds)) should be(failure)
+    job.siteMaps() should be(Some(Map(Uk -> xml, Us -> xml)))
+    status(controller.renderIndex()(request)) should be(OK)
+    status(controller.renderRegion("unknown")(request)) should be(NOT_FOUND)
+  }
+
+  it should "return 503 from the index and both regions before the first load" in {
+    val (_, controller) = setup(Future.successful(None))
+
+    status(controller.renderIndex()(request)) should be(SERVICE_UNAVAILABLE)
+    status(controller.renderRegion("uk")(request)) should be(SERVICE_UNAVAILABLE)
+    status(controller.renderRegion("us")(request)) should be(SERVICE_UNAVAILABLE)
+    status(controller.renderRegion("unknown")(request)) should be(NOT_FOUND)
+  }
+
+  it should "list only UK in the index and return 404 for US when only UK has articles" in {
+    val (job, controller) = setup(Future.successful(Some(Map(Uk -> xml))))
+    Await.result(job.update(), 5.seconds)
+
+    indexLocations(controller) should be(Seq("https://www.theguardian.com/sitemaps/thefilter-uk.xml"))
+    status(controller.renderRegion("uk")(request)) should be(OK)
+    status(controller.renderRegion("us")(request)) should be(NOT_FOUND)
+  }
+
+  it should "treat every region being empty as a failure and keep the last good result" in {
+    val (job, controller) = setup(Future.successful(Some(Map(Uk -> xml))), Future.successful(Some(Map.empty)))
+    Await.result(job.update(), 5.seconds)
+
+    intercept[IllegalStateException](Await.result(job.update(), 5.seconds))
+    job.siteMaps() should be(Some(Map(Uk -> xml)))
+    status(controller.renderRegion("uk")(request)) should be(OK)
+    indexLocations(controller) should be(Seq("https://www.theguardian.com/sitemaps/thefilter-uk.xml"))
   }
 }

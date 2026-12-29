@@ -12,9 +12,9 @@ GET        /dcar-assets/rendered-items-assets                                   
 
 GET        /sitemaps/news.xml                                                   controllers.SiteMapController.renderNewsSiteMap()
 GET        /sitemaps/video.xml                                                  controllers.SiteMapController.renderVideoSiteMap()
-GET        /sitemaps/thefilter.xml                                              controllers.SiteMapController.renderFilterSiteMapIndex()
-GET        /sitemaps/thefilter-uk.xml                                           controllers.SiteMapController.renderFilterSiteMap(region = "uk")
-GET        /sitemaps/thefilter-us.xml                                           controllers.SiteMapController.renderFilterSiteMap(region = "us")
+GET        /sitemaps/thefilter.xml                                              controllers.FilterSiteMapController.renderIndex()
+GET        /sitemaps/thefilter-uk.xml                                           controllers.FilterSiteMapController.renderRegion(region = "uk")
+GET        /sitemaps/thefilter-us.xml                                           controllers.FilterSiteMapController.renderRegion(region = "us")
 GET        /sitemaps/puzzles-and-games.xml                                      controllers.SiteMapController.renderPuzzlesSiteMap()
 
 GET        /email-newsletters.json                                              controllers.SignupPageController.renderNewsletters()

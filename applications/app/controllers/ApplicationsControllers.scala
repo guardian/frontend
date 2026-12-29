@@ -2,7 +2,7 @@ package controllers
 
 import com.softwaremill.macwire._
 import contentapi.{ContentApiClient, SectionsLookUp}
-import jobs.SiteMapJob
+import jobs.{FilterSiteMapJob, SiteMapJob}
 import model.ApplicationContext
 import play.api.Environment
 import play.api.libs.ws.WSClient
@@ -15,6 +15,7 @@ trait ApplicationsControllers {
 
   def contentApiClient: ContentApiClient
   def siteMapJob: SiteMapJob
+  def filterSiteMapJob: FilterSiteMapJob
   def sectionsLookUp: SectionsLookUp
   def wsClient: WSClient
   def controllerComponents: ControllerComponents
@@ -37,6 +38,7 @@ trait ApplicationsControllers {
   lazy val puzzlesAccessApi: PuzzlesAccessApi = new PuzzlesAccessApiClient(wsClient)
   lazy val puzzlesAccessController = wire[PuzzlesAccessController]
   lazy val siteMapController = wire[SiteMapController]
+  lazy val filterSiteMapController = wire[FilterSiteMapController]
   lazy val dCARAssetsController = wire[DCARAssetsController]
   lazy val crosswordPageController = wire[CrosswordPageController]
   lazy val crosswordSearchController = wire[CrosswordSearchController]

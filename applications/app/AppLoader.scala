@@ -10,7 +10,7 @@ import contentapi.{CapiHttpClient, ContentApiClient, HttpClient, SectionsLookUp,
 import controllers._
 import dev.{DevAssetsController, DevParametersHttpRequestHandler}
 import http.{CommonFilters, FrontendDefaultHttpErrorHandler}
-import jobs.{SiteMapJob, SiteMapLifecycle}
+import jobs.{FilterSiteMapJob, FilterSiteMapLifecycle, SiteMapJob, SiteMapLifecycle}
 import model.ApplicationIdentity
 import services.ophan.SurgingContentAgentLifecycle
 import play.api.ApplicationLoader.Context
@@ -41,6 +41,7 @@ trait ApplicationsServices {
   lazy val contentApiClient = wire[ContentApiClient]
   lazy val filterSiteMapService = wire[FilterSiteMap]
   lazy val siteMapJob = wire[SiteMapJob]
+  lazy val filterSiteMapJob = wire[FilterSiteMapJob]
   lazy val sectionsLookUp = wire[SectionsLookUp]
   lazy val ophanApi = wire[OphanApi]
   lazy val newsletterApi = wire[NewsletterApi]
@@ -72,6 +73,7 @@ trait AppComponents extends FrontendComponents with ApplicationsControllers with
     wire[SectionsLookUpLifecycle],
     wire[SwitchboardLifecycle],
     wire[SiteMapLifecycle],
+    wire[FilterSiteMapLifecycle],
     wire[CachedHealthCheckLifeCycle],
     wire[TargetingLifecycle],
     wire[SkimLinksCacheLifeCycle],
