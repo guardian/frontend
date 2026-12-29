@@ -1131,6 +1131,8 @@ object PageElement extends GuLogging {
         } yield {
           cleanedElement match {
             case ("h2", heading)            => SubheadingBlockElement(heading)
+            case ("h3", heading)            => SubheadingBlockElement(heading)
+            case ("h4", heading)            => SubheadingBlockElement(heading)
             case ("blockquote", blockquote) => BlockquoteBlockElement(blockquote)
             case (_, para)                  => TextBlockElement(para)
           }
