@@ -86,10 +86,19 @@ class FilterSiteMap(contentApiClient: ContentApiClient) extends GuLogging {
 
 object FilterSiteMap extends GuLogging {
 
+  // Evergreen articles chosen by editorial. Use the article path, without the domain.
+  // Temporary: this list will be replaced by a CAPI query.
+  private[services] val manualIds: Seq[String] = Seq(
+    // UK
+    "thefilter/2025/jun/24/best-camping-chairs-folding-uk",
+    // US
+    "thefilter-us/2025/oct/01/best-best-bath-towels-us",
+  )
+
   case class Settings(manualIds: Seq[String], automaticFrom: Option[OffsetDateTime])
 
   def settings: Settings = Settings(
-    Configuration.filterSiteMap.manualIds,
+    manualIds,
     if (Configuration.filterSiteMap.automaticEnabled) {
       Some(OffsetDateTime.parse(Configuration.filterSiteMap.automaticFrom.getOrElse {
         throw new IllegalArgumentException(

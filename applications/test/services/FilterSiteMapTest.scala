@@ -288,6 +288,12 @@ class FilterSiteMapTest extends AnyFlatSpec with Matchers with MockitoSugar with
     } should be(failure)
   }
 
+  "FilterSiteMap.manualIds" should "be unique article paths without a domain or leading slash" in {
+    FilterSiteMap.manualIds should not be empty
+    FilterSiteMap.manualIds.distinct should be(FilterSiteMap.manualIds)
+    all(FilterSiteMap.manualIds) should fullyMatch regex "[a-z][a-z0-9-]*(/[a-z0-9-]+)+"
+  }
+
   "FilterSiteMap.lastmod" should "prefer webPublicationDate even when lastModified is later" in {
     val content = emptyApiContent.copy(
       webPublicationDate = Some(publicationDate),
