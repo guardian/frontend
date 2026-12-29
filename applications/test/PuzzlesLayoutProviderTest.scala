@@ -40,7 +40,7 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
     archives(layout) should not be empty
   }
 
-  it should "expose only the latest playable Maxi on the opted-in hub and keep it out of the default layout" in {
+  it should "expose only the latest playable Maxi on the hub" in {
     val calls = ListBuffer.empty[String]
     val api = archiveApi(
       Seq(
@@ -53,12 +53,7 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
     val provider =
       new LocalJsonPuzzlesLayoutProvider(Environment.simple(), api, emptyNewsletterAgent(), clock = mondayClock)
 
-    val default = Await.result(provider.getLayout(), 5.seconds)
-    allItems(default).map(_.id) should not contain "crossword-maxi"
-    archives(default).map(_.id) should not contain "archive-maxi"
-    calls should not contain "CROSSWORD_MAXI"
-
-    val layout = Await.result(provider.getLayoutWithMaxi(), 5.seconds)
+    val layout = Await.result(provider.getLayout(), 5.seconds)
     val maxi = allItems(layout).find(_.id == "crossword-maxi").get
     maxi.url shouldBe Some("/crosswords/maxi/2")
     maxi.date shouldBe Some("2026-09-07")
@@ -67,7 +62,7 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
   }
 
   it should "not show an unplayable Maxi card when there is no published puzzle" in {
-    val layout = Await.result(productionProvider().getLayoutWithMaxi(), 5.seconds)
+    val layout = Await.result(productionProvider().getLayout(), 5.seconds)
 
     allItems(layout).map(_.id) should not contain "crossword-maxi"
   }
@@ -111,6 +106,7 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
       Seq(
         "Quick",
         "Mini",
+        "Maxi",
         "Cryptic",
         "Weekend",
         "Quick cryptic",
@@ -119,12 +115,14 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
         "Sunday quick",
       ),
     )
-    // The archive dropdown follows the order of the cards on the hub (Genius has no archive).
-    crosswords.content.archiveChoices.toSeq.flatten.map(_.title) shouldBe
+    // The archive dropdown follows the order of the cards on the hub (Genius has no archive, and the Maxi card is
+    // hidden until a Maxi has been published).
+    crosswords.content.archiveChoices.toSeq.flatten.map(_.title).filterNot(_ == "Maxi") shouldBe
       crosswords.content.items.flatten.map(_.title).filterNot(_ == "Genius")
     crosswords.content.archiveChoices.toSeq.flatten.map(_.url) shouldBe Seq(
       Some("/puzzles-and-games/crosswords/quick/archive"),
       Some("/puzzles-and-games/crosswords/mini/archive"),
+      Some("/puzzles-and-games/crosswords/maxi/archive"),
       Some("/puzzles-and-games/crosswords/cryptic/archive"),
       Some("/puzzles-and-games/crosswords/weekend/archive"),
       Some("/puzzles-and-games/crosswords/quick-cryptic/archive"),

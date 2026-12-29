@@ -139,10 +139,9 @@ up CAPI to construct crossword destinations. Other puzzle card destinations are 
 All Puzzle Page actions (dated render actions and archive redirects alike), like the hub itself, are available to
 every reader.
 
-Three independent server-side A/B tests remain, all always on in local development:
+Two independent server-side A/B tests remain, both always on in local development:
 
 - `puzzles-new-hub-v3` (`PuzzlesHubV3Experiment`): premium access.
-- `puzzles-crosswords-maxi` (`MaxiCrosswordExperiment`): the Maxi crossword.
 - `puzzles-pzlr-games` (`PzlrGamesExperiment`): the PZLR games.
 
 All archive JSON endpoints and their CORS preflights remain ungated and uncached. DCR fetches these
@@ -167,14 +166,8 @@ Dateless game URLs return a temporary `302` redirect to
 `/puzzles-and-games/{group}/archive?puzzle={slug}`, including Film reveal and On the ball.
 Archives use the shared `PuzzlesArchiveBuilder` flow and do not inherit game sponsorship.
 
-Maxi's hub card and crosswords archive require `puzzles-crosswords-maxi:variant` outside local
-development, independently of V3 premium access. For internal testing, use
-`/ab-tests/opt-in/puzzles-crosswords-maxi:variant` on the environment being tested. The hub card is
-shown once the Puzzles API returns a playable `CROSSWORD_MAXI` archive entry. The direct
-Maxi archive page must not be shared across experiment groups. Its calendar data
-(`archive-data/archive-maxi/...`) is deliberately not gated: DCR fetches it on `ajaxUrl`, a different
-domain on CODE and PROD, which never receives the reader's test participation, so gating it broke
-month navigation. It is still sent uncached.
+Maxi's hub card, crosswords archive and game pages are available to every reader. The hub card is
+shown once the Puzzles API returns a playable `CROSSWORD_MAXI` archive entry.
 
 ### PZLR games
 

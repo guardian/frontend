@@ -1,6 +1,6 @@
 package controllers
 
-import ab.{MaxiCrosswordExperiment, PuzzlesHubV3Experiment, PzlrGamesExperiment}
+import ab.{PuzzlesHubV3Experiment, PzlrGamesExperiment}
 import common.ImplicitControllerExecutionContext
 import implicits.{HtmlFormat, JsonFormat}
 import implicits.Requests.RichRequestHeader
@@ -40,15 +40,8 @@ class PuzzlesPageController(
       Cached(CacheTime.NotFound)(Cached.WithoutRevalidationResult(NotFound)),
     )
 
-  private def layoutForRequest(implicit request: RequestHeader) =
-    if (MaxiCrosswordExperiment.isEnabled) puzzlesLayoutProvider.getLayoutWithMaxi()
-    else puzzlesLayoutProvider.getLayout()
-
   private def isMaxiArchive(category: String, puzzle: String): Boolean =
     category == "crosswords" && Set("maxi", "archive-maxi", "crossword-maxi").contains(puzzle)
-
-  private def noStoreMaxiArchive(result: Result): Result =
-    NoCache(result).withHeaders("Surrogate-Control" -> "no-store")
 
   private def isPzlrGame(slug: String): Boolean = PzlrGames.Slugs.contains(slug)
 
@@ -62,7 +55,7 @@ class PuzzlesPageController(
         case HtmlFormat =>
           val page = StaticPages.dcrSimplePuzzlesPage(request.path)
 
-          layoutForRequest.flatMap { layout =>
+          puzzlesLayoutProvider.getLayout().flatMap { layout =>
             val renderingData = DotcomPuzzlesPageRenderingDataModel(page, layout, request)
             remoteRenderer.getPuzzlesPage(
               wsClient,
@@ -80,7 +73,7 @@ class PuzzlesPageController(
         case JsonFormat =>
           val page = StaticPages.dcrSimplePuzzlesPage(request.path)
 
-          layoutForRequest.map { layout =>
+          puzzlesLayoutProvider.getLayout().map { layout =>
             val renderingData = DotcomPuzzlesPageRenderingDataModel(page, layout, request)
             common
               .renderJson(DotcomPuzzlesPageRenderingDataModel.toJson(renderingData), page)
@@ -162,45 +155,36 @@ class PuzzlesPageController(
 
   private def renderArchive(category: String, puzzle: Option[String] = None): Action[AnyContent] =
     Action.async { implicit request =>
-      val maxi = puzzle.exists(isMaxiArchive(category, _))
-      val result =
-        if (maxi && !MaxiCrosswordExperiment.isEnabled) Future.successful(NotFound)
-        else if (request.getRequestFormat != HtmlFormat)
-          notFound
-        else
-          buildArchive(category, puzzle)
-            .flatMap { case (layout, archive) =>
-              val unmatched = puzzle.filterNot(value => PuzzlesArchiveBuilder.matches(archive.selectedPuzzle, value))
-              // The path names a specific puzzle, so an unknown one is a 404 rather than the category's first puzzle.
-              // A puzzle the layout lists but that has no archive (yet) is sent to its category's archive instead.
-              if (unmatched.exists(value => PuzzlesArchiveBuilder.isKnownPuzzle(layout, category, value)))
-                Future.successful(Redirect(PuzzlesArchiveBuilder.categoryArchivePath(category), FOUND))
-              else if (unmatched.isDefined) notFound
-              else {
-                // A puzzle's own archive page is titled after that puzzle, not after its category.
-                val (title, description) =
-                  if (puzzle.isDefined)
-                    archive.selectedPuzzle.title ->
-                      s"Play the full ${archive.selectedPuzzle.title} archive from the Guardian. Track your progress of what you've played and started."
-                  else archive.title -> archive.description
-                val page = StaticPages.dcrSimplePuzzlesArchivePage(request.path, title, description)
-                val renderingData = DotcomPuzzlesPageRenderingDataModel.archive(page, layout, archive, request)
-                remoteRenderer.getPuzzlesPage(wsClient, DotcomPuzzlesPageRenderingDataModel.toJson(renderingData))
-              }
+      if (request.getRequestFormat != HtmlFormat)
+        notFound
+      else
+        buildArchive(category, puzzle)
+          .flatMap { case (layout, archive) =>
+            val unmatched = puzzle.filterNot(value => PuzzlesArchiveBuilder.matches(archive.selectedPuzzle, value))
+            // The path names a specific puzzle, so an unknown one is a 404 rather than the category's first puzzle.
+            // A puzzle the layout lists but that has no archive (yet) is sent to its category's archive instead.
+            if (unmatched.exists(value => PuzzlesArchiveBuilder.isKnownPuzzle(layout, category, value)))
+              Future.successful(Redirect(PuzzlesArchiveBuilder.categoryArchivePath(category), FOUND))
+            else if (unmatched.isDefined) notFound
+            else {
+              // A puzzle's own archive page is titled after that puzzle, not after its category.
+              val (title, description) =
+                if (puzzle.isDefined)
+                  archive.selectedPuzzle.title ->
+                    s"Play the full ${archive.selectedPuzzle.title} archive from the Guardian. Track your progress of what you've played and started."
+                else archive.title -> archive.description
+              val page = StaticPages.dcrSimplePuzzlesArchivePage(request.path, title, description)
+              val renderingData = DotcomPuzzlesPageRenderingDataModel.archive(page, layout, archive, request)
+              remoteRenderer.getPuzzlesPage(wsClient, DotcomPuzzlesPageRenderingDataModel.toJson(renderingData))
             }
-            .recoverWith { case _: NoSuchElementException => notFound }
-
-      if (maxi) result.map(noStoreMaxiArchive) else result
+          }
+          .recoverWith { case _: NoSuchElementException => notFound }
     }
 
   // Fastly strips unrecognised query parameters. Calendar requests must carry
   // their selection in the path so that CODE/PROD receive the requested month.
-  //
-  // Not gated by the Maxi experiment: DCR calls it on `ajaxUrl`, another domain, which doesn't receive the reader's
-  // test participation. The Maxi archive page is gated instead.
   def archiveDataForMonth(category: String, puzzle: String, year: Int, month: Int): Action[AnyContent] =
     Action.async { implicit request =>
-      val maxi = isMaxiArchive(category, puzzle)
       val result =
         Try(YearMonth.of(year, month)).toOption match {
           case None                 => Future.successful(BadRequest)
@@ -210,14 +194,13 @@ class PuzzlesPageController(
               Some(puzzle),
               Some(requestedMonth),
               request.headers.get("Authorization"),
-              layout = Option.when(maxi)(puzzlesLayoutProvider.getLayoutWithMaxi()),
             )
               .map { case (_, archive) =>
                 Ok(Json.toJson(archive))
               }
               .recoverWith { case _: NoSuchElementException => notFound }
         }
-      result.map(response => Cors(if (maxi) noStoreMaxiArchive(response) else NoCache(response)))
+      result.map(response => Cors(NoCache(response)))
     }
 
   private def selectedMonth(request: RequestHeader, today: LocalDate): YearMonth = {
@@ -235,7 +218,6 @@ class PuzzlesPageController(
       puzzle: Option[String] = None,
       requestedMonth: Option[YearMonth] = None,
       authorization: Option[String] = None,
-      layout: Option[Future[model.dotcomrendering.PuzzlesLayout]] = None,
   )(implicit
       request: RequestHeader,
   ): Future[(model.dotcomrendering.PuzzlesLayout, model.dotcomrendering.PuzzlesArchive)] = {
@@ -244,7 +226,7 @@ class PuzzlesPageController(
       .map(month => if (month.isAfter(YearMonth.from(today))) YearMonth.from(today) else month)
       .getOrElse(selectedMonth(request, today))
 
-    layout.getOrElse(layoutForRequest).flatMap { layout =>
+    puzzlesLayoutProvider.getLayout().flatMap { layout =>
       val selection = PuzzlesArchiveBuilder
         .select(layout, category, puzzle, includeStartDates = PuzzlesHubV3Experiment.isEnabled)
         .filter { selected =>
