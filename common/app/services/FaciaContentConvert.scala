@@ -44,6 +44,8 @@ object FaciaContentConvert {
       multimediaSlideshowAtomId = None,
       multimediaSlideshow = None,
       tests = None,
+      miniNavId = None,
+      miniNavUrl = None,
     )
 
     PressedContent.make(curated, false)
