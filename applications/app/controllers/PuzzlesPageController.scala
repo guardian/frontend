@@ -40,9 +40,12 @@ class PuzzlesPageController(
       Cached(CacheTime.NotFound)(Cached.WithoutRevalidationResult(NotFound)),
     )
 
-  private def layoutForRequest(implicit request: RequestHeader) =
-    if (MaxiCrosswordExperiment.isEnabled) puzzlesLayoutProvider.getLayoutWithMaxi()
-    else puzzlesLayoutProvider.getLayout()
+  private def layoutForRequest(implicit request: RequestHeader) = {
+    val layout =
+      if (MaxiCrosswordExperiment.isEnabled) puzzlesLayoutProvider.getLayoutWithMaxi()
+      else puzzlesLayoutProvider.getLayout()
+    if (PzlrGamesExperiment.isEnabled) layout else layout.map(PzlrGames.withoutPzlr)
+  }
 
   private def isMaxiArchive(category: String, puzzle: String): Boolean =
     category == "crosswords" && Set("maxi", "archive-maxi", "crossword-maxi").contains(puzzle)
@@ -163,8 +166,10 @@ class PuzzlesPageController(
   private def renderArchive(category: String, puzzle: Option[String] = None): Action[AnyContent] =
     Action.async { implicit request =>
       val maxi = puzzle.exists(isMaxiArchive(category, _))
+      val pzlr = puzzle.exists(isPzlrGame)
       val result =
         if (maxi && !MaxiCrosswordExperiment.isEnabled) Future.successful(NotFound)
+        else if (pzlr && !PzlrGamesExperiment.isEnabled) notFound
         else if (request.getRequestFormat != HtmlFormat)
           notFound
         else
@@ -190,14 +195,16 @@ class PuzzlesPageController(
             }
             .recoverWith { case _: NoSuchElementException => notFound }
 
-      if (maxi) result.map(noStoreMaxiArchive) else result
+      if (maxi) result.map(noStoreMaxiArchive)
+      else if (pzlr) result.map(noStorePzlrGame)
+      else result
     }
 
   // Fastly strips unrecognised query parameters. Calendar requests must carry
   // their selection in the path so that CODE/PROD receive the requested month.
   //
-  // Not gated by the Maxi experiment: DCR calls it on `ajaxUrl`, another domain, which doesn't receive the reader's
-  // test participation. The Maxi archive page is gated instead.
+  // Not gated by the Maxi or PZLR experiments: DCR calls it on `ajaxUrl`, another domain, which doesn't receive the
+  // reader's test participation. Their archive pages are gated instead.
   def archiveDataForMonth(category: String, puzzle: String, year: Int, month: Int): Action[AnyContent] =
     Action.async { implicit request =>
       val maxi = isMaxiArchive(category, puzzle)
@@ -210,7 +217,9 @@ class PuzzlesPageController(
               Some(puzzle),
               Some(requestedMonth),
               request.headers.get("Authorization"),
-              layout = Option.when(maxi)(puzzlesLayoutProvider.getLayoutWithMaxi()),
+              layout =
+                if (maxi) Some(puzzlesLayoutProvider.getLayoutWithMaxi())
+                else Option.when(isPzlrGame(puzzle))(puzzlesLayoutProvider.getLayout()),
             )
               .map { case (_, archive) =>
                 Ok(Json.toJson(archive))
@@ -455,6 +464,23 @@ class PuzzlesPageController(
       )
     }
 
+  def redirectWordboxArchive(): Action[AnyContent] =
+    Action.async { implicit request =>
+      redirectToArchive(PuzzlesPageController.WordGamesGroup, PuzzlesPageController.WordboxSlug)
+    }
+
+  def redirectImpostorsArchive(): Action[AnyContent] =
+    Action.async { implicit request =>
+      redirectToArchive(PuzzlesPageController.TriviaAndQuizzesGroup, PuzzlesPageController.ImpostorsSlug)
+    }
+
+  def redirectColourConnectArchive(variant: String): Action[AnyContent] =
+    Action.async { implicit request =>
+      if (PzlrGames.ColourConnectVariants.contains(variant))
+        redirectToArchive(PuzzlesPageController.LogicPuzzlesGroup, s"colour-connect-$variant")
+      else notFound
+    }
+
   def renderImpostors(date: String): Action[AnyContent] =
     Action.async { implicit request =>
       renderPuzzlePageContent(
@@ -500,10 +526,12 @@ class PuzzlesPageController(
     }
 
   /** Temporary (302) redirect to `group`'s archive page, filtered to `slug`. */
-  private def redirectToArchive(group: String, slug: String)(implicit request: RequestHeader): Future[Result] =
-    Future.successful(
-      Redirect(s"/puzzles-and-games/$group/$slug/archive", FOUND),
-    )
+  private def redirectToArchive(group: String, slug: String)(implicit request: RequestHeader): Future[Result] = {
+    val redirect = Redirect(s"/puzzles-and-games/$group/$slug/archive", FOUND)
+    if (!isPzlrGame(slug)) Future.successful(redirect)
+    else if (PzlrGamesExperiment.isEnabled) Future.successful(noStorePzlrGame(redirect))
+    else notFound.map(noStorePzlrGame)
+  }
 
   private def renderPuzzlePageContent(
       group: String,
@@ -618,6 +646,11 @@ object PuzzlesPageController {
     "WORDIPLY",
     "FILMREVEAL",
     "ONTHEBALL",
+    "WORDBOX_MEDIUM",
+    "COLOURCONNECT_EASY",
+    "COLOURCONNECT_MEDIUM",
+    "COLOURCONNECT_HARD",
+    "IMPOSTORS_MEDIUM",
   )
 
   val LogicPuzzlesGroup = "logic-puzzles"

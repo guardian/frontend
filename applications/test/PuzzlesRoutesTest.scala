@@ -165,6 +165,13 @@ import org.scalatest.matchers.should.Matchers
     }
   }
 
+  it should "expose the bare (dateless) PZLR archive redirects" in {
+    val routes = controllers.routes.PuzzlesPageController
+    routes.redirectWordboxArchive().url shouldBe "/puzzles-and-games/word-games/wordbox"
+    routes.redirectColourConnectArchive("hard").url shouldBe "/puzzles-and-games/logic-puzzles/colour-connect-hard"
+    routes.redirectImpostorsArchive().url shouldBe "/puzzles-and-games/trivia-and-quizzes/impostors"
+  }
+
   it should "not clash with, or reorder, the existing crossword routes" in {
     val crosswordRoute = controllers.routes.CrosswordPageController.crossword("cryptic", 26697)
 

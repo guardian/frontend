@@ -50,6 +50,14 @@ class PuzzlesSiteMapControllerTest extends AnyFlatSpec with Matchers with Mockit
                     "primary",
                     slug = Some("trivia-and-quizzes/film-reveal"),
                   ),
+                  PuzzleItem(
+                    "impostors",
+                    "Impostors",
+                    "impostors",
+                    "all",
+                    "primary",
+                    slug = Some("trivia-and-quizzes/impostors"),
+                  ),
                 ),
               ),
               Nil,
@@ -98,6 +106,8 @@ class PuzzlesSiteMapControllerTest extends AnyFlatSpec with Matchers with Mockit
     val trivia = "https://www.theguardian.com/puzzles-and-games/trivia-and-quizzes/film-reveal/archive"
 
     locs should contain allElementsOf (crosswordPuzzles :+ trivia)
+    // Hidden behind an experiment, so it would 404 for crawlers.
+    locs.filter(_.contains("impostors")) shouldBe empty
   }
 
   it should "support cache revalidation" in {

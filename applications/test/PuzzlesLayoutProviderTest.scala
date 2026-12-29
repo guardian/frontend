@@ -1,6 +1,6 @@
 package test
 
-import controllers.{LocalJsonPuzzlesLayoutProvider, PuzzlesApiItem, PuzzlesArchiveApi}
+import controllers.{LocalJsonPuzzlesLayoutProvider, PuzzlesApiItem, PuzzlesArchiveApi, PzlrGames, PuzzlesArchiveBuilder}
 import model.dotcomrendering.{
   PuzzleContainer,
   PuzzleContent,
@@ -75,7 +75,7 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
   it should "load the target hierarchy and its explicit presentation metadata" in {
     val provider = productionProvider()
 
-    val layout = Await.result(provider.getLayout(), 5.seconds)
+    val layout = PzlrGames.withoutPzlr(Await.result(provider.getLayout(), 5.seconds))
     val featured = layout.containers.head
     val crosswords = layout.containers.find(_.id == "crosswords").get
 
@@ -153,7 +153,7 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
   }
 
   it should "provide trivia hub cards with uploaded artwork and archive links" in {
-    val layout = Await.result(productionProvider().getLayout(), 5.seconds)
+    val layout = PzlrGames.withoutPzlr(Await.result(productionProvider().getLayout(), 5.seconds))
     val trivia = layout.containers.find(_.id == "trivia-and-quizzes").get
     val cards = trivia.content.items.flatten
 
@@ -176,6 +176,39 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
       "/puzzles-and-games/trivia-and-quizzes/film-reveal/archive",
       "/puzzles-and-games/trivia-and-quizzes/on-the-ball/archive",
     )
+  }
+
+  it should "list a card and an archive for every PZLR game, and drop them all with their containers" in {
+    val layout = Await.result(productionProvider().getLayout(), 5.seconds)
+    val paths = Seq(
+      "word-games/wordbox",
+      "logic-puzzles/colour-connect-easy",
+      "logic-puzzles/colour-connect-medium",
+      "logic-puzzles/colour-connect-hard",
+      "trivia-and-quizzes/impostors",
+    )
+    val cards = allItems(layout).filter(item => PzlrGames.Slugs.contains(item.id))
+
+    // The archive and progress code relies on the card id being the slug.
+    cards.flatMap(_.slug) shouldBe paths
+    cards.map(_.id).toSet shouldBe PzlrGames.Slugs
+    cards.flatMap(card => PuzzlesArchiveBuilder.apiType(card.`type`, card.set).map(card.id -> _)).toMap shouldBe
+      PzlrGames.PuzzleTypesBySlug
+    def pzlrArtwork(file: String) =
+      Some(s"https://i.guim.co.uk/img/uploads/2026/12/29/$file.png?width=440&dpr=2&s=none")
+    val colourConnect = pzlrArtwork("Logic_puzzles_COLOUR_CONNECT")
+    // Wordbox has no artwork yet.
+    cards.map(_.image) shouldBe
+      Seq(None, colourConnect, colourConnect, colourConnect, pzlrArtwork("Trivia_IMPOSTERS"))
+    val archivePaths = paths.map(path => s"/puzzles-and-games/$path/archive")
+    PuzzlesArchiveBuilder.archivePaths(layout) should contain allElementsOf archivePaths
+    archives(layout).flatMap(_.url) should contain allElementsOf archivePaths
+
+    val hidden = PzlrGames.withoutPzlr(layout)
+    Json
+      .toJson(hidden)
+      .toString should (not include "wordbox" and not include "colour-connect" and not include "impostors")
+    hidden.containers.map(_.id) shouldBe layout.containers.map(_.id)
   }
 
   it should "select the configured featured puzzles for each London weekday" in {
@@ -210,7 +243,16 @@ class PuzzlesLayoutProviderTest extends AnyFlatSpec with Matchers with MockitoSu
     val items = allItems(Await.result(productionProvider().getLayout(), 5.seconds))
     val iframeItems = items.filter(_.variant.contains("iframe-page"))
 
-    iframeItems.map(_.`type`).toSet shouldBe Set("sudoku", "word-wheel", "wordiply", "film-reveal", "on-the-ball")
+    iframeItems.map(_.`type`).toSet shouldBe Set(
+      "sudoku",
+      "word-wheel",
+      "wordiply",
+      "film-reveal",
+      "on-the-ball",
+      "wordbox",
+      "colour-connect",
+      "impostors",
+    )
     all(iframeItems.map(_.date)) shouldBe Some("2026-09-07")
   }
 

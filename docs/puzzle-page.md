@@ -189,8 +189,12 @@ serves one test group's answer to the other.
 The `/puzzles-and-games/game/{slug}/{date}.json` lookup is deliberately not gated. DCR calls it on
 `ajaxUrl`, a different domain on CODE and PROD, so it never carries the reader's test participation:
 gating it made every PZLR page show "Unable to load this puzzle". Like every other lookup, it is
-uncached. Hub cards, archives and dateless archive redirects
-are not added yet.
+uncached. The same goes for archive calendar data (`archive-data/{slug}/...`).
+
+Outside the variant, `PzlrGames.withoutPzlr` removes their hub cards, archive links and any container
+left empty, and their archive pages and dateless redirects return 404. They are left out of the sitemap,
+and only recommended on their own pages. To launch, remove the experiment and that filter, and add them
+to the other games' recommendations. Wordbox has no hub artwork yet.
 
 ### How to configure/add a new puzzle type
 

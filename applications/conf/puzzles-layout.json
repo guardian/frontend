@@ -269,6 +269,28 @@
 							],
 							"nestedContainers": []
 						}
+					},
+					{
+						"id": "wordbox",
+						"title": "Wordbox",
+						"desktopSpan": 6,
+						"content": {
+							"items": [
+								[
+									{
+										"id": "wordbox",
+										"title": "Wordbox",
+										"type": "wordbox",
+										"set": "all",
+										"cardVariant": "primary",
+										"slug": "word-games/wordbox",
+										"variant": "iframe-page",
+										"backgroundColour": "#F9D4E8"
+									}
+								]
+							],
+							"nestedContainers": []
+						}
 					}
 				],
 				"archiveChoices": [
@@ -279,6 +301,15 @@
 						"set": "all",
 						"cardVariant": "archive",
 						"url": "/puzzles-and-games/word-games/word-wheel/archive",
+						"variant": "archive-page"
+					},
+					{
+						"id": "archive-wordbox",
+						"title": "Wordbox",
+						"type": "wordbox",
+						"set": "all",
+						"cardVariant": "archive",
+						"url": "/puzzles-and-games/word-games/wordbox/archive",
 						"variant": "archive-page"
 					}
 				]
@@ -358,6 +389,54 @@
 							],
 							"nestedContainers": []
 						}
+					},
+					{
+						"id": "colour-connect",
+						"title": "Colour connect",
+						"desktopSpan": 12,
+						"content": {
+							"items": [
+								[
+									{
+										"id": "colour-connect-easy",
+										"title": "Easy colour connect",
+										"type": "colour-connect",
+										"set": "easy",
+										"cardVariant": "primary",
+										"slug": "logic-puzzles/colour-connect-easy",
+										"variant": "iframe-page",
+										"image": "https://i.guim.co.uk/img/uploads/2026/12/29/Logic_puzzles_COLOUR_CONNECT.png?width=440&dpr=2&s=none",
+										"imageAlt": "Easy colour connect illustration",
+										"backgroundColour": "#CDECFB"
+									},
+									{
+										"id": "colour-connect-medium",
+										"title": "Medium colour connect",
+										"type": "colour-connect",
+										"set": "medium",
+										"cardVariant": "primary",
+										"slug": "logic-puzzles/colour-connect-medium",
+										"variant": "iframe-page",
+										"image": "https://i.guim.co.uk/img/uploads/2026/12/29/Logic_puzzles_COLOUR_CONNECT.png?width=440&dpr=2&s=none",
+										"imageAlt": "Medium colour connect illustration",
+										"backgroundColour": "#CDECFB"
+									},
+									{
+										"id": "colour-connect-hard",
+										"title": "Hard colour connect",
+										"type": "colour-connect",
+										"set": "hard",
+										"cardVariant": "primary",
+										"slug": "logic-puzzles/colour-connect-hard",
+										"variant": "iframe-page",
+										"image": "https://i.guim.co.uk/img/uploads/2026/12/29/Logic_puzzles_COLOUR_CONNECT.png?width=440&dpr=2&s=none",
+										"imageAlt": "Hard colour connect illustration",
+										"backgroundColour": "#CDECFB"
+									}
+								]
+							],
+							"nestedContainers": []
+						}
 					}
 				],
 				"archiveChoices": [
@@ -396,6 +475,33 @@
 						"cardVariant": "archive",
 						"url": "/puzzles-and-games/logic-puzzles/sudoku-killer/archive",
 						"variant": "archive-page"
+					},
+					{
+						"id": "archive-colour-connect-easy",
+						"title": "Easy colour connect",
+						"type": "colour-connect",
+						"set": "easy",
+						"cardVariant": "archive",
+						"url": "/puzzles-and-games/logic-puzzles/colour-connect-easy/archive",
+						"variant": "archive-page"
+					},
+					{
+						"id": "archive-colour-connect-medium",
+						"title": "Medium colour connect",
+						"type": "colour-connect",
+						"set": "medium",
+						"cardVariant": "archive",
+						"url": "/puzzles-and-games/logic-puzzles/colour-connect-medium/archive",
+						"variant": "archive-page"
+					},
+					{
+						"id": "archive-colour-connect-hard",
+						"title": "Hard colour connect",
+						"type": "colour-connect",
+						"set": "hard",
+						"cardVariant": "archive",
+						"url": "/puzzles-and-games/logic-puzzles/colour-connect-hard/archive",
+						"variant": "archive-page"
 					}
 				]
 			}
@@ -432,6 +538,19 @@
 							"image": "https://i.guim.co.uk/img/uploads/2026/10/28/on-the-ball-standard.png?width=440&dpr=2&s=none",
 							"imageAlt": "On the ball illustration",
 							"backgroundColour": "#F3FBFB"
+						},
+						{
+							"id": "impostors",
+							"title": "Impostors",
+							"type": "impostors",
+							"set": "all",
+							"cardVariant": "primary",
+							"slug": "trivia-and-quizzes/impostors",
+							"variant": "iframe-page",
+							"image": "https://i.guim.co.uk/img/uploads/2026/12/29/Trivia_IMPOSTERS.png?width=440&dpr=2&s=none",
+							"imageAlt": "Impostors illustration",
+							"backgroundColour": "#F3FBFB",
+							"cadence": "Daily"
 						}
 					]
 				],
@@ -453,6 +572,15 @@
 						"set": "all",
 						"cardVariant": "archive",
 						"url": "/puzzles-and-games/trivia-and-quizzes/on-the-ball/archive",
+						"variant": "archive-page"
+					},
+					{
+						"id": "archive-impostors",
+						"title": "Impostors",
+						"type": "impostors",
+						"set": "all",
+						"cardVariant": "archive",
+						"url": "/puzzles-and-games/trivia-and-quizzes/impostors/archive",
 						"variant": "archive-page"
 					}
 				]

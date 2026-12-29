@@ -92,6 +92,18 @@ object PuzzleRecommendations extends GuLogging {
     IframeCard("wordiply", "Wordiply", "wordiply", "all", WordGamesGroup, "#F8D0C9"),
     IframeCard("film-reveal", "Film reveal", "film-reveal", "all", TriviaAndQuizzesGroup, "#F3FBFB"),
     IframeCard("on-the-ball", "On the ball", "on-the-ball", "all", TriviaAndQuizzesGroup, "#F3FBFB"),
+    IframeCard("wordbox", "Wordbox", "wordbox", "all", WordGamesGroup, "#F9D4E8"),
+    IframeCard("colour-connect-easy", "Easy colour connect", "colour-connect", "easy", LogicPuzzlesGroup, "#CDECFB"),
+    IframeCard(
+      "colour-connect-medium",
+      "Medium colour connect",
+      "colour-connect",
+      "medium",
+      LogicPuzzlesGroup,
+      "#CDECFB",
+    ),
+    IframeCard("colour-connect-hard", "Hard colour connect", "colour-connect", "hard", LogicPuzzlesGroup, "#CDECFB"),
+    IframeCard("impostors", "Impostors", "impostors", "all", TriviaAndQuizzesGroup, "#F3FBFB"),
   )
 
   private val crosswordCatalogue: Map[String, CrosswordCard] = crosswordCards.map(c => c.key -> c).toMap
@@ -119,6 +131,12 @@ object PuzzleRecommendations extends GuLogging {
     "sudoku-killer" -> Seq("sudoku-killer", "sudoku-hard", "sudoku-medium"),
     "on-the-ball" -> Seq("on-the-ball", "film-reveal", "quick"),
     "film-reveal" -> Seq("film-reveal", "on-the-ball", "quick"),
+    // PZLR games may only be recommended on their own pages, which are gated, until they launch.
+    "wordbox" -> Seq("wordbox", "word-wheel", "quick"),
+    "colour-connect-easy" -> Seq("colour-connect-easy", "colour-connect-medium", "sudoku-easy"),
+    "colour-connect-medium" -> Seq("colour-connect-medium", "colour-connect-hard", "sudoku-medium"),
+    "colour-connect-hard" -> Seq("colour-connect-hard", "colour-connect-medium", "sudoku-hard"),
+    "impostors" -> Seq("impostors", "film-reveal", "quick"),
   )
 
   /** The design table for archive pages: the archived puzzle -> the 3 puzzles to recommend, in slot order. An archive
@@ -143,6 +161,11 @@ object PuzzleRecommendations extends GuLogging {
     "sudoku-killer" -> Seq("sudoku-medium", "sudoku-hard", "quick"),
     "on-the-ball" -> Seq("film-reveal", "quick", "sudoku-medium"),
     "film-reveal" -> Seq("on-the-ball", "quick", "sudoku-medium"),
+    "wordbox" -> Seq("word-wheel", "quick", "sudoku-easy"),
+    "colour-connect-easy" -> Seq("colour-connect-medium", "colour-connect-hard", "sudoku-easy"),
+    "colour-connect-medium" -> Seq("colour-connect-easy", "colour-connect-hard", "sudoku-medium"),
+    "colour-connect-hard" -> Seq("colour-connect-medium", "colour-connect-easy", "sudoku-hard"),
+    "impostors" -> Seq("film-reveal", "on-the-ball", "quick"),
   )
 
   /** Used for any puzzle without a row in [[Table]] (e.g. everyman, speedy, azed): one puzzle from each group. */
