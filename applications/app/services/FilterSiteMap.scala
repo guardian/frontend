@@ -1,6 +1,5 @@
 package services
 
-import conf.Configuration
 import contentapi.ContentApiClient
 import com.gu.contentapi.client.model.SearchQuery
 import com.gu.contentapi.client.model.v1.{Content => CapiContent}
@@ -14,57 +13,16 @@ import scala.concurrent.{ExecutionContext, Future}
 import scala.xml.{Elem, NodeSeq}
 import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
-import java.time.OffsetDateTime
 
-class FilterSiteMap(contentApiClient: ContentApiClient) extends GuLogging {
-  import FilterSiteMap.{Region, Settings}
+class FilterSiteMap(contentApiClient: ContentApiClient) {
+  import FilterSiteMap.Region
 
+  // Lists the whole Filter archive, so evergreen guides stay in even if not republished for a while.
+  // Always Some; the Option is kept so FilterSiteMapJob doesn't need to change
   def buildLatestSitemaps()(implicit executionContext: ExecutionContext): Future[Option[Map[Region, NodeSeq]]] =
-    buildLatestSitemaps(FilterSiteMap.settings)
-
-  private[services] def buildLatestSitemaps(settings: Settings)(implicit
-      executionContext: ExecutionContext,
-  ): Future[Option[Map[Region, NodeSeq]]] = {
-    if (settings.manualIds.isEmpty && settings.automaticFrom.isEmpty) {
-      log.info("Skipping Filter sitemap refresh: no article sources configured")
-      Future.successful(None)
-    } else {
-      val manual = fetchManualArticles(settings.manualIds)
-      val automatic = settings.automaticFrom.map(fetchAutomaticArticles).getOrElse(Future.successful(Nil))
-
-      for {
-        manualContent <- manual
-        automaticContent <- automatic
-      } yield Some(FilterSiteMap.buildSitemaps(manualContent ++ automaticContent))
-    }
-  }
-
-  private def fetchManualArticles(configuredIds: Seq[String])(implicit
-      executionContext: ExecutionContext,
-  ): Future[Seq[CapiContent]] = {
-    val ids = configuredIds.map(_.stripPrefix("/")).filter(_.nonEmpty).distinct
-    if (ids.nonEmpty) {
-      fetchAllPages(query.ids(ids.mkString(","))).map { contents =>
-        val missing = ids.diff(contents.map(_.id))
-        if (missing.nonEmpty) {
-          log.warn(s"Filter sitemap manual IDs not returned by CAPI: ${missing.mkString(", ")}")
-        }
-        contents
-      }
-    } else Future.successful(Nil)
-  }
-
-  private def fetchAutomaticArticles(cutoff: OffsetDateTime)(implicit
-      executionContext: ExecutionContext,
-  ): Future[Seq[CapiContent]] =
     fetchAllPages(
-      query
-        .tag(s"(${FilterSiteMap.regions.flatMap(_.tagIds).mkString("|")}),-tone/advertisement-features")
-        .fromDate(cutoff.toInstant),
-    ).map(_.filter(publishedOnOrAfter(cutoff)))
-
-  private def publishedOnOrAfter(cutoff: OffsetDateTime)(content: CapiContent): Boolean =
-    content.webPublicationDate.exists(date => !date.toJoda.toInstant.isBefore(cutoff.toInstant.toEpochMilli))
+      query.tag(s"(${FilterSiteMap.regions.flatMap(_.tagIds).mkString("|")}),-tone/advertisement-features"),
+    ).map(contents => Some(FilterSiteMap.buildSitemaps(contents)))
 
   private def fetchAllPages(query: SearchQuery)(implicit
       executionContext: ExecutionContext,
@@ -85,28 +43,6 @@ class FilterSiteMap(contentApiClient: ContentApiClient) extends GuLogging {
 }
 
 object FilterSiteMap extends GuLogging {
-
-  // Evergreen articles chosen by editorial. Use the article path, without the domain.
-  // Temporary: this list will be replaced by a CAPI query.
-  private[services] val manualIds: Seq[String] = Seq(
-    // UK
-    "thefilter/2025/jun/24/best-camping-chairs-folding-uk",
-    // US
-    "thefilter-us/2025/oct/01/best-best-bath-towels-us",
-  )
-
-  case class Settings(manualIds: Seq[String], automaticFrom: Option[OffsetDateTime])
-
-  def settings: Settings = Settings(
-    manualIds,
-    if (Configuration.filterSiteMap.automaticEnabled) {
-      Some(OffsetDateTime.parse(Configuration.filterSiteMap.automaticFrom.getOrElse {
-        throw new IllegalArgumentException(
-          "filter.sitemap.automaticFrom is required when automatic population is enabled",
-        )
-      }))
-    } else None,
-  )
 
   // Each region's tags match hasFilterTag in DCR: the Filter series tag and commissioning desk.
   sealed abstract class Region(val id: String, val tagIds: Seq[String]) {

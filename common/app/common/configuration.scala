@@ -178,12 +178,6 @@ class GuardianConfiguration extends GuLogging {
     lazy val apiKey: String = configuration.getStringProperty("puzzles.api.key").getOrElse("test-api")
   }
 
-  object filterSiteMap {
-    lazy val automaticEnabled: Boolean =
-      configuration.getStringProperty("filter.sitemap.automaticEnabled").exists(_.toBoolean)
-    lazy val automaticFrom: Option[String] = configuration.getStringProperty("filter.sitemap.automaticFrom")
-  }
-
   object indexes {
     lazy val tagIndexesBucket =
       configuration.getMandatoryStringProperty("tag_indexes.bucket")

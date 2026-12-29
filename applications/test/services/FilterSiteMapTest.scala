@@ -17,7 +17,7 @@ import implicits.Dates.CapiRichDateTime
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.mockito.ArgumentMatchers.{any, argThat}
-import org.mockito.Mockito.{verify, verifyNoInteractions, when}
+import org.mockito.Mockito.{times, verify, when}
 import org.scalatestplus.mockito.MockitoSugar
 import services.FilterSiteMap.{Uk, Us}
 import test.WithTestExecutionContext
@@ -159,120 +159,54 @@ class FilterSiteMapTest extends AnyFlatSpec with Matchers with MockitoSugar with
     intercept[IllegalArgumentException](FilterSiteMap.buildSitemaps(Seq(oversized))).getMessage should include("50 MB")
   }
 
-  "FilterSiteMap.buildLatestSitemaps" should "fetch every manual page without an automatic query when disabled" in {
+  "FilterSiteMap.buildLatestSitemaps" should "fetch every page of the Filter archive, excluding advertisement features" in {
     val capi = client()
-    val firstPage = response(Seq(article("first")), pages = 2)
+    val firstPage = response(Seq(article("first")), pages = 3)
     val secondPage = response(Seq(article("second")))
+    val thirdPage = response(Seq(article("third")))
     when(capi.getResponse(any[SearchQuery])).thenReturn(
       Future.successful(firstPage),
       Future.successful(secondPage),
+      Future.successful(thirdPage),
     )
-    val sitemap = Await
-      .result(
-        new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("first", "second"), None)),
-        5.seconds,
+    val sitemaps = Await.result(new FilterSiteMap(capi).buildLatestSitemaps(), 5.seconds).get
+
+    (sitemaps(Uk) \ "url" \ "loc").map(_.text) should be(
+      Seq(article("first").webUrl, article("second").webUrl, article("third").webUrl),
+    )
+    val expectedQuery = query
+      .tag(
+        "(thefilter/series/the-filter|tracking/commissioningdesk/the-filter|thefilter-us/series/thefilter-us|tracking/commissioningdesk/filter-us),-tone/advertisement-features",
       )
-      .get
-    (sitemap(Uk) \ "url" \ "loc").map(_.text) should be(Seq(article("first").webUrl, article("second").webUrl))
-    verify(capi, org.mockito.Mockito.times(2)).getResponse(any[SearchQuery])
-    verify(capi).getResponse(matchingQuery(query.ids("first,second")))
-    verify(capi).getResponse(matchingQuery(query.ids("first,second").page(2)))
+    verify(capi, times(3)).getResponse(any[SearchQuery])
+    verify(capi).getResponse(matchingQuery(expectedQuery))
+    verify(capi).getResponse(matchingQuery(expectedQuery.page(2)))
+    verify(capi).getResponse(matchingQuery(expectedQuery.page(3)))
   }
 
-  it should "make no automatic query when only manual IDs are set" in {
+  it should "sort UK and US articles into their own regions" in {
     val capi = client()
-    val capiResponse = response(Seq(article("manual")))
+    val uk = article("uk")
+    val us = article("us", Us)
+    val capiResponse = response(Seq(us, uk))
     when(capi.getResponse(any[SearchQuery])).thenReturn(Future.successful(capiResponse))
-    Await.result(new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("manual"), None)), 5.seconds)
+    val sitemaps = Await.result(new FilterSiteMap(capi).buildLatestSitemaps(), 5.seconds).get
 
-    verify(capi, org.mockito.Mockito.times(1)).getResponse(any[SearchQuery])
-    verify(capi).getResponse(matchingQuery(query.ids("manual")))
+    (sitemaps(Uk) \ "url" \ "loc").map(_.text) should be(Seq(uk.webUrl))
+    (sitemaps(Us) \ "url" \ "loc").map(_.text) should be(Seq(us.webUrl))
   }
 
-  it should "strip a leading slash from manual IDs" in {
+  it should "include articles however long ago they were published" in {
     val capi = client()
-    val capiResponse = response(Seq(article("thefilter/a")))
+    val old =
+      article("old").copy(webPublicationDate = Some(OffsetDateTime.parse("2019-01-01T00:00:00Z").toCapiDateTime))
+    val recent = article("recent")
+    val capiResponse = response(Seq(recent, old))
     when(capi.getResponse(any[SearchQuery])).thenReturn(Future.successful(capiResponse))
-    Await.result(
-      new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("/thefilter/a"), None)),
-      5.seconds,
-    )
+    val sitemaps = Await.result(new FilterSiteMap(capi).buildLatestSitemaps(), 5.seconds).get
 
-    verify(capi).getResponse(matchingQuery(query.ids("thefilter/a")))
-  }
-
-  it should "publish the returned articles when a manual ID is missing from CAPI" in {
-    val capi = client()
-    val capiResponse = response(Seq(article("found")))
-    when(capi.getResponse(any[SearchQuery])).thenReturn(Future.successful(capiResponse))
-    val sitemap = Await
-      .result(
-        new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("found", "missing"), None)),
-        5.seconds,
-      )
-      .get
-
-    (sitemap(Uk) \ "url" \ "loc").map(_.text) should be(Seq(article("found").webUrl))
-  }
-
-  it should "union manual articles with automatic articles at or after the exact cutoff without duplicates" in {
-    val capi = client()
-    val cutoff = OffsetDateTime.parse("2026-10-20T08:00:00Z")
-    val manual = article("manual").copy(webPublicationDate = Some(cutoff.minusDays(1).toCapiDateTime))
-    val boundary = article("boundary")
-    val later = article("later", Us).copy(webPublicationDate = Some(cutoff.plusSeconds(1).toCapiDateTime))
-    val earlier = article("earlier").copy(webPublicationDate = Some(cutoff.minusSeconds(1).toCapiDateTime))
-    val manualResponse = response(Seq(manual))
-    val automaticResponse =
-      response(Seq(manual, boundary, later, earlier, article("undated").copy(webPublicationDate = None)))
-    when(capi.getResponse(any[SearchQuery])).thenReturn(
-      Future.successful(manualResponse),
-      Future.successful(automaticResponse),
-    )
-    val sitemap = Await
-      .result(
-        new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("manual"), Some(cutoff))),
-        5.seconds,
-      )
-      .get
-    (sitemap(Uk) \ "url" \ "loc").map(_.text) should be(Seq(manual.webUrl, boundary.webUrl))
-    (sitemap(Us) \ "url" \ "loc").map(_.text) should be(Seq(later.webUrl))
-    verify(capi).getResponse(matchingQuery(query.ids("manual")))
-    verify(capi).getResponse(
-      matchingQuery(
-        query
-          .tag(
-            "(thefilter/series/the-filter|tracking/commissioningdesk/the-filter|thefilter-us/series/thefilter-us|tracking/commissioningdesk/filter-us),-tone/advertisement-features",
-          )
-          .fromDate(cutoff.toInstant),
-      ),
-    )
-  }
-
-  it should "allow automatic-only population" in {
-    val capi = client()
-    val automaticResponse = response(Seq(article("automatic")))
-    when(capi.getResponse(any[SearchQuery])).thenReturn(Future.successful(automaticResponse))
-    val sitemap = Await
-      .result(
-        new FilterSiteMap(capi).buildLatestSitemaps(
-          FilterSiteMap.Settings(Nil, Some(OffsetDateTime.parse("2026-10-20T08:00:00Z"))),
-        ),
-        5.seconds,
-      )
-      .get
-
-    (sitemap(Uk) \ "url" \ "loc").text should be(article("automatic").webUrl)
-    verify(capi).getResponse(any[SearchQuery])
-  }
-
-  it should "skip unconfigured sources without calling CAPI or publishing an empty sitemap" in {
-    val capi = mock[ContentApiClient]
-    Await.result(
-      new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Nil, None)),
-      5.seconds,
-    ) should be(None)
-    verifyNoInteractions(capi)
+    (sitemaps(Uk) \ "url" \ "loc").map(_.text) should be(Seq(recent.webUrl, old.webUrl))
+    (sitemaps(Uk) \ "url" \ "lastmod").map(_.text) should be(Seq("2026-10-20T08:00:00Z", "2019-01-01T00:00:00Z"))
   }
 
   it should "fail the build if any page fails" in {
@@ -284,14 +218,8 @@ class FilterSiteMapTest extends AnyFlatSpec with Matchers with MockitoSugar with
       Future.failed(failure),
     )
     intercept[RuntimeException] {
-      Await.result(new FilterSiteMap(capi).buildLatestSitemaps(FilterSiteMap.Settings(Seq("first"), None)), 5.seconds)
+      Await.result(new FilterSiteMap(capi).buildLatestSitemaps(), 5.seconds)
     } should be(failure)
-  }
-
-  "FilterSiteMap.manualIds" should "be unique article paths without a domain or leading slash" in {
-    FilterSiteMap.manualIds should not be empty
-    FilterSiteMap.manualIds.distinct should be(FilterSiteMap.manualIds)
-    all(FilterSiteMap.manualIds) should fullyMatch regex "[a-z][a-z0-9-]*(/[a-z0-9-]+)+"
   }
 
   "FilterSiteMap.lastmod" should "prefer webPublicationDate even when lastModified is later" in {
