@@ -1,6 +1,6 @@
 package test
 
-import controllers.{PuzzlesApiItem, PuzzlesArchiveApi, PuzzleRecommendations}
+import controllers.{PuzzlesApiItem, PuzzlesArchiveApi, PuzzleRecommendations, PzlrGames}
 import controllers.PuzzleRecommendations.{CrosswordLookup, LatestCrossword}
 import model.dotcomrendering.PuzzleItem
 import org.scalatest.flatspec.AnyFlatSpec
@@ -63,7 +63,7 @@ class PuzzleRecommendationsTest extends AnyFlatSpec with Matchers {
     items.last.date shouldBe Some(date)
   }
 
-  "Table" should "have the 18 rows of the design table, each with 3 slots" in {
+  "Table" should "have a row for every puzzle with recommendations, each with 3 slots" in {
     PuzzleRecommendations.Table.keySet shouldBe Set(
       "mini",
       "quick",
@@ -83,8 +83,28 @@ class PuzzleRecommendationsTest extends AnyFlatSpec with Matchers {
       "sudoku-killer",
       "on-the-ball",
       "film-reveal",
+      "wordbox",
+      "colour-connect-easy",
+      "colour-connect-medium",
+      "colour-connect-hard",
+      "impostors",
     )
     all(PuzzleRecommendations.Table.values.map(_.size)) shouldBe 3
+  }
+
+  it should "recommend PZLR games only from their own gated pages" in {
+    Seq(PuzzleRecommendations.Table, PuzzleRecommendations.ArchiveTable).foreach { table =>
+      table
+        .filter { case (key, _) => !PzlrGames.Slugs.contains(key) }
+        .values
+        .flatten
+        .toSet
+        .intersect(PzlrGames.Slugs) shouldBe empty
+    }
+    resolve("colour-connect-easy").flatMap(_.url).head should startWith(
+      "/puzzles-and-games/logic-puzzles/colour-connect-easy/",
+    )
+    ids(resolve("impostors")) shouldBe Seq("impostors", "film-reveal", "crossword-quick")
   }
 
   it should "resolve the slots of the crossword rows, in order" in {
@@ -216,7 +236,7 @@ class PuzzleRecommendationsTest extends AnyFlatSpec with Matchers {
   ): Seq[PuzzleItem] =
     Await.result(PuzzleRecommendations.resolveForArchive(key, date, l, today), 5.seconds)
 
-  "ArchiveTable" should "have the same 18 rows as the puzzle table, each with 3 slots and never its own puzzle" in {
+  "ArchiveTable" should "have the same rows as the puzzle table, each with 3 slots and never its own puzzle" in {
     PuzzleRecommendations.ArchiveTable.keySet shouldBe PuzzleRecommendations.Table.keySet
     all(PuzzleRecommendations.ArchiveTable.values.map(_.size)) shouldBe 3
     PuzzleRecommendations.ArchiveTable.foreach { case (key, slots) => slots should not contain key }

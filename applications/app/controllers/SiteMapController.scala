@@ -20,7 +20,8 @@ class SiteMapController(
   def renderPuzzlesSiteMap(): Action[AnyContent] =
     Action.async { implicit request =>
       puzzlesLayoutProvider.getLayout().map { layout =>
-        val sitemap = PuzzlesSiteMap.xml(PuzzlesArchiveBuilder.archivePaths(layout))
+        // The PZLR archives 404 for crawlers until the games launch.
+        val sitemap = PuzzlesSiteMap.xml(PuzzlesArchiveBuilder.archivePaths(PzlrGames.withoutPzlr(layout)))
         Cached(60) {
           RevalidatableResult(Ok(sitemap).as("text/xml; charset=utf-8"), sitemap)
         }

@@ -81,12 +81,15 @@ GET        /puzzles-and-games/trivia-and-quizzes/on-the-ball                    
 
 GET        /puzzles-and-games/word-games/wordbox/$date<\d{4}-\d{2}-\d{2}>.json                                                controllers.PuzzlesPageController.renderWordboxJson(date: String)
 GET        /puzzles-and-games/word-games/wordbox/$date<\d{4}-\d{2}-\d{2}>                                                     controllers.PuzzlesPageController.renderWordbox(date: String)
+GET        /puzzles-and-games/word-games/wordbox                                                                              controllers.PuzzlesPageController.redirectWordboxArchive()
 
 GET        /puzzles-and-games/logic-puzzles/colour-connect-$variant<easy|medium|hard>/$date<\d{4}-\d{2}-\d{2}>.json           controllers.PuzzlesPageController.renderColourConnectJson(variant: String, date: String)
 GET        /puzzles-and-games/logic-puzzles/colour-connect-$variant<easy|medium|hard>/$date<\d{4}-\d{2}-\d{2}>                controllers.PuzzlesPageController.renderColourConnect(variant: String, date: String)
+GET        /puzzles-and-games/logic-puzzles/colour-connect-$variant<easy|medium|hard>                                         controllers.PuzzlesPageController.redirectColourConnectArchive(variant: String)
 
 GET        /puzzles-and-games/trivia-and-quizzes/impostors/$date<\d{4}-\d{2}-\d{2}>.json                                      controllers.PuzzlesPageController.renderImpostorsJson(date: String)
 GET        /puzzles-and-games/trivia-and-quizzes/impostors/$date<\d{4}-\d{2}-\d{2}>                                           controllers.PuzzlesPageController.renderImpostors(date: String)
+GET        /puzzles-and-games/trivia-and-quizzes/impostors                                                                    controllers.PuzzlesPageController.redirectImpostorsArchive()
 POST       /puzzles-and-games/progress/save                                                                                  controllers.PuzzlesProgressController.save()
 
 # Email paths

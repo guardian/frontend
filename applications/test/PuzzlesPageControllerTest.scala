@@ -1465,6 +1465,80 @@ import scala.concurrent.{ExecutionContext, Future}
     }
   }
 
+  private def pzlrHub: PuzzlesLayoutProvider = {
+    val provider = mock[PuzzlesLayoutProvider]
+    def card(id: String, title: String) =
+      PuzzleItem(id, title, id, "all", "primary", slug = Some(s"word-games/$id"))
+    when(provider.getLayout()(any[ExecutionContext])).thenReturn(
+      Future.successful(
+        PuzzlesLayout(
+          Seq(
+            PuzzleContainer(
+              "word-games",
+              "Word games",
+              content = PuzzleContent(Seq(Seq(card("word-wheel", "Word wheel"), card("wordbox", "Wordbox"))), Nil),
+            ),
+          ),
+        ),
+      ),
+    )
+    provider
+  }
+
+  "PZLR hub cards and archives" should "be listed only in the variant" in {
+    Seq(
+      "" -> Seq("word-wheel"),
+      "puzzles-pzlr-games:control" -> Seq("word-wheel"),
+      pzlrVariant -> Seq("word-wheel", "wordbox"),
+    ).foreach { case (participation, expected) =>
+      val renderer = mock[DotcomRenderingService]
+      when(renderer.getPuzzlesPage(any[WSClient], any[JsValue])(any[RequestHeader]))
+        .thenReturn(Future.successful(Results.Ok("rendered by DCR")))
+      val c = controller(pzlrHub, renderer)
+
+      val hub = contentAsJson(
+        c.renderPuzzlesJson()(request("/puzzles-and-games.json", participations = participation)),
+      )
+      (hub \\ "content").flatMap(content => (content \ "items").as[Seq[Seq[PuzzleItem]]].flatten.map(_.id)) shouldBe
+        expected
+
+      status(
+        c.renderWordGamesArchive()(request("/puzzles-and-games/word-games/archive", participations = participation)),
+      ) shouldBe OK
+      val payload = ArgumentCaptor.forClass(classOf[JsValue])
+      verify(renderer).getPuzzlesPage(any[WSClient], payload.capture())(any[RequestHeader])
+      (payload.getValue \ "archive" \ "puzzles" \\ "id").map(_.as[String]) shouldBe expected
+    }
+  }
+
+  it should "gate a game's archive page and dateless redirect, uncached for both groups" in {
+    val renderer = mock[DotcomRenderingService]
+    when(renderer.getPuzzlesPage(any[WSClient], any[JsValue])(any[RequestHeader]))
+      .thenReturn(Future.successful(Results.Ok("rendered by DCR")))
+    val c = controller(pzlrHub, renderer)
+    val archive = "/puzzles-and-games/word-games/wordbox/archive"
+    Seq("puzzles-pzlr-games:control" -> Seq(NOT_FOUND, NOT_FOUND), pzlrVariant -> Seq(OK, FOUND)).foreach {
+      case (participation, expected) =>
+        val results = Seq(
+          c.renderArchiveForPuzzle("word-games", "wordbox")(request(archive, participations = participation)),
+          c.redirectWordboxArchive()(request("/puzzles-and-games/word-games/wordbox", participations = participation)),
+        )
+        results.map(status(_)) shouldBe expected
+        results.foreach(header("Surrogate-Control", _) should contain("no-store"))
+        redirectLocation(results.last) shouldBe Option.when(participation == pzlrVariant)(archive)
+    }
+  }
+
+  it should "serve a game's calendar data without participation, which the ajaxUrl domain never receives" in {
+    def month(puzzle: String) =
+      controller(pzlrHub, mock[DotcomRenderingService]).archiveDataForMonth("word-games", puzzle, 2026, 9)(
+        request(s"/puzzles-and-games/word-games/archive-data/$puzzle/2026/9"),
+      )
+    status(month("wordbox")) shouldBe OK
+    (contentAsJson(month("wordbox")) \ "selectedPuzzle" \ "id").as[String] shouldBe "wordbox"
+    (contentAsJson(month("word-wheel")) \ "puzzles" \\ "id").map(_.as[String]) shouldBe Seq("word-wheel")
+  }
+
   "puzzleGame" should "forward the token and return the API URL without caching personalised data" in {
     val api = mock[PuzzlesGameApi]
     val date = LocalDate.of(2026, 9, 26)

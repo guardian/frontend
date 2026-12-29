@@ -28,6 +28,11 @@ object PuzzlesArchiveBuilder {
     ("word-wheel", "all") -> "WORDWHEEL",
     ("film-reveal", "all") -> "FILMREVEAL",
     ("on-the-ball", "all") -> "ONTHEBALL",
+    ("wordbox", "all") -> "WORDBOX_MEDIUM",
+    ("colour-connect", "easy") -> "COLOURCONNECT_EASY",
+    ("colour-connect", "medium") -> "COLOURCONNECT_MEDIUM",
+    ("colour-connect", "hard") -> "COLOURCONNECT_HARD",
+    ("impostors", "all") -> "IMPOSTORS_MEDIUM",
   )
 
   private val archiveStartDates: Map[String, String] = Map(
