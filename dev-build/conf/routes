@@ -310,6 +310,9 @@ GET            /series/*path.json                                               
 # Applications (must come before wildcard)
 GET            /sitemaps/news.xml                                                                                                controllers.SiteMapController.renderNewsSiteMap()
 GET            /sitemaps/video.xml                                                                                               controllers.SiteMapController.renderVideoSiteMap()
+GET            /sitemaps/thefilter.xml                                                                                           controllers.FilterSiteMapController.renderIndex()
+GET            /sitemaps/thefilter-uk.xml                                                                                        controllers.FilterSiteMapController.renderRegion(region = "uk")
+GET            /sitemaps/thefilter-us.xml                                                                                        controllers.FilterSiteMapController.renderRegion(region = "us")
 GET            /sitemaps/puzzles-and-games.xml                                                                                   controllers.SiteMapController.renderPuzzlesSiteMap()
 GET            /$path<[\w\d-]*(/[\w\d-]*)+>/$file<interactive(-service)?-worker.js>                                              controllers.InteractiveController.proxyInteractiveWebWorker(path, file)
 
