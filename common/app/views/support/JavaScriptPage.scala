@@ -44,8 +44,8 @@ object JavaScriptPage {
       "hasLiveBlogTopAd" -> JsBoolean(metaData.hasLiveBlogTopAd(request, content)),
       "hasSurveyAd" -> JsBoolean(metaData.hasSurveyAd(request)),
       "shouldHideAdverts" -> JsBoolean(page match {
-        case c: ContentPage if c.item.content.shouldHideAdverts => true
-        case _: CommercialExpiryPage                            => true
+        case c: ContentPage if c.item.content.shouldHideAdverts => false
+        case _: CommercialExpiryPage                            => false
         case _                                                  => false
       }),
       "sharedAdTargeting" -> Json.toJson(toMap(metaData.commercial.map(_.adTargeting(edition)) getOrElse Set.empty)),
