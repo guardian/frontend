@@ -33,7 +33,7 @@ object Dependencies {
   val commonsIo = "commons-io" % "commons-io" % "2.22.0"
   val cssParser = "net.sourceforge.cssparser" % "cssparser" % "0.9.30"
   val contentApiClient = "com.gu" %% "content-api-client" % capiVersion
-  val contentApiModelsJson = "com.gu" %% "content-api-models-json" % "55.0.0"
+  val contentApiModelsJson = "com.gu" %% "content-api-models-json" % "55.1.0"
   val faciaFapiScalaClient = "com.gu" %% "fapi-client-play30" % faciaVersion
   val identityCookie = "com.gu.identity" %% "identity-cookie" % identityLibVersion
 
@@ -58,8 +58,8 @@ object Dependencies {
   val json4s = "io.github.json4s" %% "json4s-native" % "4.1.1"
   val json4sJackson = "io.github.json4s" %% "json4s-jackson" % "4.1.1"
   val macwire = "com.softwaremill.macwire" %% "macros" % "2.6.7" % "provided"
-  val paClient = "com.gu" %% "pa-client" % "7.0.19"
-  val panDomainAuth = "com.gu" %% "pan-domain-auth-play_3-0" % "23.1.0"
+  val paClient = "com.gu" %% "pa-client" % "7.0.20"
+  val panDomainAuth = "com.gu" %% "pan-domain-auth-play_3-0" % "23.2.0"
   val editorialPermissions = "com.gu" %% "editorial-permissions-client" % "8.0.0"
   val quartzScheduler = "org.quartz-scheduler" % "quartz" % "2.5.2"
   val redisClient = "net.debasishg" %% "redisclient" % "3.42"
